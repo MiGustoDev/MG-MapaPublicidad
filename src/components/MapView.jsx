@@ -80,7 +80,7 @@ export function MapView({
       zoomControl: true,
     });
 
-    const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
@@ -124,7 +124,7 @@ export function MapView({
     const nextUrl =
       baseLayer === 'satellite'
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     const nextAttribution =
       baseLayer === 'satellite'
         ? 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
@@ -335,7 +335,12 @@ export function MapView({
   return (
     <div
       ref={containerRef}
-      className={isAddingMode ? 'map-adding-cursor' : ''}
+      className={[
+        isAddingMode ? 'map-adding-cursor' : '',
+        baseLayer === 'street' ? 'map-editorial-street' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ height: '100%', width: '100%' }}
     />
   );
