@@ -14,17 +14,35 @@ function formatPhotonLabel(feature) {
   return parts.join(', ');
 }
 
-export function AddressSearch({ onSelectLocation }) {
+export function AddressSearch({ onSelectLocation, onNotify }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [open, setOpen] = useState(false);
   const skipNextFetchRef = useRef(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert('Tu navegador no soporta geolocalización.');
+      onNotify?.('Tu navegador no soporta geolocalización.', 'error');
       return;
     }
     setLocating(true);
@@ -40,7 +58,7 @@ export function AddressSearch({ onSelectLocation }) {
       },
       () => {
         setLocating(false);
-        alert('No se pudo obtener tu ubicación. Verificá los permisos del navegador.');
+        onNotify?.('No se pudo obtener tu ubicación. Verificá los permisos del navegador.', 'error');
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
@@ -156,7 +174,7 @@ export function AddressSearch({ onSelectLocation }) {
   };
 
   return (
-    <div className="geocoder-box">
+    <div className="geocoder-box" ref={containerRef}>
       <form onSubmit={handleSubmit} className="geocoder-form">
         <Search size={14} className="geocoder-icon" />
         <input

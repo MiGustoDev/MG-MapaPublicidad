@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Search,
@@ -14,6 +14,8 @@ import {
   LogOut,
   Loader2,
   AlertCircle,
+  Cloud,
+  HardDrive,
 } from 'lucide-react';
 import {
   AD_TYPES,
@@ -30,6 +32,7 @@ import { AdPointModal } from './components/AdPointModal';
 import { AdDetailDrawer } from './components/AdDetailDrawer';
 import { AddressSearch } from './components/AddressSearch';
 import { LoginModal } from './components/LoginModal';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 export default function App() {
   const [points, setPoints] = useState([]);
@@ -50,9 +53,59 @@ export default function App() {
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [loadingPoints, setLoadingPoints] = useState(true);
   const [errorBanner, setErrorBanner] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const exportMenuRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   const isCloud = adPointsService.isCloudEnabled();
   const canEdit = !isCloud || Boolean(session);
+
+  const showToast = useCallback((message, type = 'info') => {
+    setToast({ message, type });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (exportMenuOpen) {
+        setExportMenuOpen(false);
+      } else if (deleteTarget) {
+        setDeleteTarget(null);
+      } else if (loginModalOpen) {
+        setLoginModalOpen(false);
+      } else if (modalOpen) {
+        setModalOpen(false);
+        setEditingPoint(null);
+      } else if (isAddingMode) {
+        setIsAddingMode(false);
+      } else if (selectedPoint) {
+        setSelectedPoint(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen, deleteTarget, loginModalOpen, modalOpen, isAddingMode, selectedPoint]);
 
   const loadPoints = useCallback(async () => {
     setLoadingPoints(true);
@@ -148,16 +201,30 @@ export default function App() {
     setModalOpen(true);
   };
 
+  const handleSearchMarkerClick = (loc) => {
+    if (!canEdit) return;
+    setPendingCoords({
+      lat: loc.lat,
+      lng: loc.lng,
+      address: loc.label === 'Mi ubicación actual' ? '' : loc.label,
+    });
+    setEditingPoint(null);
+    setIsAddingMode(false);
+    setModalOpen(true);
+  };
+
   const handleSavePoint = async (formData) => {
     if (!canEdit) return;
     if (editingPoint) {
       const updated = await adPointsService.update(editingPoint.id, formData);
       setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       setSelectedPoint(updated);
+      showToast('Punto actualizado correctamente.', 'success');
     } else {
       const created = await adPointsService.create(formData);
       setPoints((prev) => [created, ...prev]);
       setSelectedPoint(created);
+      showToast('Punto agregado al mapa.', 'success');
     }
     setModalOpen(false);
     setEditingPoint(null);
@@ -179,24 +246,28 @@ export default function App() {
       const updated = await adPointsService.update(id, coords);
       setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       setSelectedPoint(updated);
+      showToast('Ubicación actualizada.', 'success');
     } catch (err) {
       console.error('Error moviendo punto:', err);
       setPoints(previousPoints);
       setSelectedPoint(previousSelected);
-      setErrorBanner('No se pudo actualizar la ubicación del punto.');
+      showToast('No se pudo actualizar la ubicación del punto.', 'error');
     }
   };
 
-  const handleDeletePoint = async (id) => {
-    if (!canEdit) return;
+  const handleConfirmDelete = async () => {
+    if (!canEdit || !deleteTarget) return;
+    const targetId = deleteTarget.id;
+    setDeleteTarget(null);
     setErrorBanner('');
     try {
-      await adPointsService.remove(id);
-      setPoints((prev) => prev.filter((p) => p.id !== id));
-      if (selectedPoint?.id === id) setSelectedPoint(null);
+      await adPointsService.remove(targetId);
+      setPoints((prev) => prev.filter((p) => p.id !== targetId));
+      if (selectedPoint?.id === targetId) setSelectedPoint(null);
+      showToast('Punto eliminado.', 'success');
     } catch (err) {
       console.error('Error eliminando punto:', err);
-      setErrorBanner('No se pudo eliminar el punto. Verificá tu sesión o conexión.');
+      showToast('No se pudo eliminar el punto. Verificá tu sesión o conexión.', 'error');
     }
   };
 
@@ -225,7 +296,10 @@ export default function App() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
+          <div
+            ref={exportMenuRef}
+            style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}
+          >
             <button
               className="btn-icon"
               title="Centrar vista y ver todos los puntos"
@@ -262,7 +336,10 @@ export default function App() {
                   onClick={() => {
                     const opened = exportPointsToPdf(filteredPoints);
                     if (!opened) {
-                      alert('El navegador bloqueó la ventana de impresión. Permití los popups para descargar el PDF.');
+                      showToast(
+                        'El navegador bloqueó la ventana de impresión. Permití los popups.',
+                        'error'
+                      );
                     }
                     setExportMenuOpen(false);
                   }}
@@ -301,14 +378,16 @@ export default function App() {
         </div>
 
         <div className="stats-row">
-          <div
+          <button
+            type="button"
             className={`stat-card ${statusFilter === 'todos' ? 'active' : ''}`}
             onClick={() => setStatusFilter('todos')}
           >
             <div className="stat-value">{stats.total}</div>
             <div className="stat-label">Todos</div>
-          </div>
-          <div
+          </button>
+          <button
+            type="button"
             className={`stat-card ${statusFilter === 'activa' ? 'active' : ''}`}
             onClick={() => setStatusFilter('activa')}
           >
@@ -316,8 +395,9 @@ export default function App() {
               {stats.activa}
             </div>
             <div className="stat-label">Activas</div>
-          </div>
-          <div
+          </button>
+          <button
+            type="button"
             className={`stat-card ${statusFilter === 'por_vencer' ? 'active' : ''}`}
             onClick={() => setStatusFilter('por_vencer')}
           >
@@ -325,8 +405,9 @@ export default function App() {
               {stats.por_vencer}
             </div>
             <div className="stat-label">Por vencer</div>
-          </div>
-          <div
+          </button>
+          <button
+            type="button"
             className={`stat-card ${statusFilter === 'vencida' ? 'active' : ''}`}
             onClick={() => setStatusFilter('vencida')}
           >
@@ -334,7 +415,17 @@ export default function App() {
               {stats.vencida}
             </div>
             <div className="stat-label">Vencidas</div>
-          </div>
+          </button>
+          <button
+            type="button"
+            className={`stat-card ${statusFilter === 'planificada' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('planificada')}
+          >
+            <div className="stat-value" style={{ color: '#2563eb' }}>
+              {stats.planificada}
+            </div>
+            <div className="stat-label">Planif.</div>
+          </button>
         </div>
 
         <div className="controls">
@@ -427,7 +518,8 @@ export default function App() {
             filteredPoints.map((point) => {
               const status = getPointStatus(point);
               return (
-                <div
+                <button
+                  type="button"
                   key={point.id}
                   className={`point-card ${selectedPoint?.id === point.id ? 'selected' : ''}`}
                   onClick={() => {
@@ -454,9 +546,25 @@ export default function App() {
                       <span className="days-text">{getDaysRemainingText(point)}</span>
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })
+          )}
+        </div>
+
+        <div className="sidebar-footer-status">
+          {isCloud ? (
+            <>
+              <Cloud size={12} style={{ color: '#059669' }} />
+              <span>
+                Nube Supabase · {session ? `Editor (${session.user?.email})` : 'Solo lectura'}
+              </span>
+            </>
+          ) : (
+            <>
+              <HardDrive size={12} style={{ color: '#d97706' }} />
+              <span>Modo local (demo en este navegador)</span>
+            </>
           )}
         </div>
       </aside>
@@ -464,10 +572,20 @@ export default function App() {
       {/* Main Map */}
       <main className="map-wrapper">
         <button className="mobile-toggle" onClick={() => setSidebarOpen(true)}>
-          <Menu size={16} /> Lista ({points.length})
+          <Menu size={16} /> Lista ({filteredPoints.length})
         </button>
 
-        <AddressSearch onSelectLocation={(loc) => setFlyTarget(loc)} />
+        <AddressSearch
+          onSelectLocation={(loc) => setFlyTarget(loc)}
+          onNotify={showToast}
+        />
+
+        {isAddingMode && (
+          <div className="map-adding-banner">
+            <MapPin size={14} />
+            Hacé clic en el mapa para ubicar el nuevo punto · Esc para cancelar
+          </div>
+        )}
 
         <MapView
           points={filteredPoints}
@@ -478,6 +596,7 @@ export default function App() {
           canEdit={canEdit}
           onSelectPoint={setSelectedPoint}
           onMapClick={handleMapClick}
+          onSearchMarkerClick={handleSearchMarkerClick}
           onMovePoint={handleMovePoint}
         />
 
@@ -486,8 +605,14 @@ export default function App() {
           canEdit={canEdit}
           onClose={() => setSelectedPoint(null)}
           onEdit={handleEditPoint}
-          onDelete={handleDeletePoint}
+          onDelete={(pointToDelete) => setDeleteTarget(pointToDelete)}
         />
+
+        {toast && (
+          <div className={`toast-pill toast-${toast.type}`} role="status">
+            {toast.message}
+          </div>
+        )}
 
         {canEdit && (
           <button
@@ -522,6 +647,19 @@ export default function App() {
         isOpen={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}
         onLogin={authService.signIn}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Eliminar punto"
+        message={
+          deleteTarget
+            ? `¿Seguro que querés eliminar "${deleteTarget.title}"? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Sí, eliminar"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

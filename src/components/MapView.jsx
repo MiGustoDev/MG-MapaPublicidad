@@ -30,6 +30,7 @@ export function MapView({
   canEdit = true,
   onSelectPoint,
   onMapClick,
+  onSearchMarkerClick,
   onMovePoint,
 }) {
   const containerRef = useRef(null);
@@ -40,6 +41,7 @@ export function MapView({
   const pointsRef = useRef(points);
   const onSelectPointRef = useRef(onSelectPoint);
   const onMapClickRef = useRef(onMapClick);
+  const onSearchMarkerClickRef = useRef(onSearchMarkerClick);
   const onMovePointRef = useRef(onMovePoint);
 
   useEffect(() => {
@@ -53,6 +55,10 @@ export function MapView({
   useEffect(() => {
     onMapClickRef.current = onMapClick;
   }, [onMapClick]);
+
+  useEffect(() => {
+    onSearchMarkerClickRef.current = onSearchMarkerClick;
+  }, [onSearchMarkerClick]);
 
   useEffect(() => {
     onMovePointRef.current = onMovePoint;
@@ -219,15 +225,20 @@ export function MapView({
       fillOpacity: 1,
     })
       .addTo(map)
-      .bindTooltip(flyTarget.label || 'Ubicación buscada', {
-        direction: 'top',
-        offset: [0, -10],
-        permanent: false,
-      });
+      .bindTooltip(
+        canEdit
+          ? `${flyTarget.label || 'Ubicación buscada'} (clic para crear punto)`
+          : flyTarget.label || 'Ubicación buscada',
+        {
+          direction: 'top',
+          offset: [0, -10],
+          permanent: false,
+        }
+      );
 
     marker.on('click', (e) => {
       L.DomEvent.stopPropagation(e);
-      onMapClickRef.current?.({ lat: flyTarget.lat, lng: flyTarget.lng });
+      onSearchMarkerClickRef.current?.(flyTarget);
     });
 
     searchMarkerRef.current = marker;
@@ -235,7 +246,7 @@ export function MapView({
     map.flyTo([flyTarget.lat, flyTarget.lng], 16, {
       duration: 0.8,
     });
-  }, [flyTarget]);
+  }, [flyTarget, canEdit]);
 
   // Fit map bounds to show all visible points when triggered
   useEffect(() => {

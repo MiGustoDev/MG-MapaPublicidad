@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { X, MapPin, Upload, Trash2, Loader2, Calendar } from 'lucide-react';
+import { X, Upload, Trash2, Loader2, Calendar } from 'lucide-react';
 import { AD_TYPES, adPointsService } from '../services/adPointsService';
 
 const EMPTY_FORM = {
@@ -23,6 +23,7 @@ function getInitialForm(initialPoint, initialCoords) {
   if (initialCoords) {
     return {
       ...EMPTY_FORM,
+      address: initialCoords.address || '',
       lat: Number(initialCoords.lat.toFixed(6)),
       lng: Number(initialCoords.lng.toFixed(6)),
     };
@@ -127,6 +128,12 @@ function AdPointModalForm({ onClose, onSave, initialPoint, initialCoords }) {
       setErrorMsg('Por favor ingresá un título.');
       return;
     }
+    const latNum = Number(form.lat);
+    const lngNum = Number(form.lng);
+    if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90 || !Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+      setErrorMsg('Ingresá coordenadas válidas (latitud entre -90 y 90, longitud entre -180 y 180).');
+      return;
+    }
     if (form.startDate && form.endDate && form.endDate < form.startDate) {
       setErrorMsg('La fecha de vencimiento no puede ser anterior a la fecha de inicio.');
       return;
@@ -134,7 +141,7 @@ function AdPointModalForm({ onClose, onSave, initialPoint, initialCoords }) {
     setErrorMsg('');
     setSaving(true);
     try {
-      await onSave(form);
+      await onSave({ ...form, lat: Number(latNum.toFixed(6)), lng: Number(lngNum.toFixed(6)) });
     } catch (err) {
       setErrorMsg(`No se pudo guardar: ${err.message || 'Revisá la consola o Supabase.'}`);
     } finally {
@@ -155,9 +162,27 @@ function AdPointModalForm({ onClose, onSave, initialPoint, initialCoords }) {
         </div>
 
         <form onSubmit={handleSubmit} className="modal-body">
-          <div className="coords-pill">
-            <MapPin size={14} />
-            Ubicación seleccionada: {form.lat}, {form.lng}
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Latitud</label>
+              <input
+                type="number"
+                step="any"
+                className="form-input"
+                value={form.lat}
+                onChange={(e) => handleChange('lat', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Longitud</label>
+              <input
+                type="number"
+                step="any"
+                className="form-input"
+                value={form.lng}
+                onChange={(e) => handleChange('lng', e.target.value)}
+              />
+            </div>
           </div>
 
           {errorMsg && (

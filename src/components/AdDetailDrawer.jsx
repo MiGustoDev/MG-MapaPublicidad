@@ -128,11 +128,7 @@ export function AdDetailDrawer({ point, canEdit = true, onClose, onEdit, onDelet
           </button>
           <button
             className="btn btn-danger"
-            onClick={() => {
-              if (window.confirm(`¿Eliminar "${point.title}"?`)) {
-                onDelete(point.id);
-              }
-            }}
+            onClick={() => onDelete(point)}
           >
             <Trash2 size={14} /> Eliminar
           </button>
