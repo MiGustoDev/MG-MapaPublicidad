@@ -1,0 +1,313 @@
+import { useEffect, useRef, useState } from 'react';
+import { X, MapPin, Upload, Trash2, Loader2, Calendar } from 'lucide-react';
+import { AD_TYPES, adPointsService } from '../services/adPointsService';
+
+const EMPTY_FORM = {
+  title: '',
+  description: '',
+  address: '',
+  type: AD_TYPES[0],
+  provider: '',
+  startDate: '',
+  endDate: '',
+  imageUrl: '',
+  notes: '',
+  lat: -34.6037,
+  lng: -58.3816,
+};
+
+function isoToDmy(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  if (!y || !m || !d) return '';
+  return `${d}/${m}/${y}`;
+}
+
+function DateInputDMY({ value, onChange }) {
+  const hiddenInputRef = useRef(null);
+
+  const openPicker = () => {
+    if (hiddenInputRef.current?.showPicker) {
+      hiddenInputRef.current.showPicker();
+    } else {
+      hiddenInputRef.current?.click();
+    }
+  };
+
+  return (
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      <input
+        type="text"
+        readOnly
+        className="form-input"
+        placeholder="dd/mm/aaaa"
+        value={isoToDmy(value)}
+        onClick={openPicker}
+        style={{ cursor: 'pointer', paddingRight: 34 }}
+      />
+      <button
+        type="button"
+        onClick={openPicker}
+        aria-label="Elegir fecha"
+        style={{
+          position: 'absolute',
+          right: 8,
+          background: 'transparent',
+          border: 'none',
+          color: '#6b7280',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <Calendar size={15} />
+      </button>
+      <input
+        ref={hiddenInputRef}
+        type="date"
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          opacity: 0,
+          pointerEvents: 'none',
+          width: '100%',
+        }}
+        tabIndex={-1}
+      />
+    </div>
+  );
+}
+
+export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoords }) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg('');
+    if (initialPoint) {
+      setForm({ ...EMPTY_FORM, ...initialPoint });
+    } else if (initialCoords) {
+      setForm({
+        ...EMPTY_FORM,
+        lat: Number(initialCoords.lat.toFixed(6)),
+        lng: Number(initialCoords.lng.toFixed(6)),
+      });
+    } else {
+      setForm(EMPTY_FORM);
+    }
+  }, [isOpen, initialPoint, initialCoords]);
+
+  if (!isOpen) return null;
+
+  const handleChange = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg('');
+    setUploading(true);
+    try {
+      const url = await adPointsService.uploadImage(file);
+      handleChange('imageUrl', url);
+    } catch (err) {
+      setErrorMsg(`Error subiendo imagen: ${err.message || err}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      setErrorMsg('Por favor ingresá un título.');
+      return;
+    }
+    setErrorMsg('');
+    setSaving(true);
+    try {
+      await onSave(form);
+    } catch (err) {
+      setErrorMsg(`No se pudo guardar: ${err.message || 'Revisá la consola o Supabase.'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">
+            {initialPoint ? 'Editar punto de publicidad' : 'Nuevo punto de publicidad'}
+          </h2>
+          <button className="btn-icon" onClick={onClose} aria-label="Cerrar">
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="modal-body">
+          <div className="coords-pill">
+            <MapPin size={14} />
+            Ubicación seleccionada: {form.lat}, {form.lng}
+          </div>
+
+          {errorMsg && (
+            <div
+              style={{
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                padding: '9px 12px',
+                borderRadius: 8,
+                fontSize: 12.5,
+                fontWeight: 500,
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="form-group">
+            <label className="form-label">Título *</label>
+            <input
+              className="form-input"
+              required
+              placeholder="Ej: Cartel Av. Santa Fe y Pueyrredón"
+              value={form.title}
+              onChange={(e) => handleChange('title', e.target.value)}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Descripción</label>
+            <textarea
+              className="form-textarea"
+              placeholder="Detalles de visibilidad, orientación, formato..."
+              value={form.description}
+              onChange={(e) => handleChange('description', e.target.value)}
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Tipo de publicidad</label>
+              <select
+                className="form-select"
+                value={form.type}
+                onChange={(e) => handleChange('type', e.target.value)}
+              >
+                {AD_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Proveedor</label>
+              <input
+                className="form-input"
+                placeholder="Ej: Atacama, Sarmiento..."
+                value={form.provider}
+                onChange={(e) => handleChange('provider', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Dirección / Referencia</label>
+            <input
+              className="form-input"
+              placeholder="Ej: Av. Cabildo 2100, CABA"
+              value={form.address}
+              onChange={(e) => handleChange('address', e.target.value)}
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Fecha de inicio (dd/mm/aaaa)</label>
+              <DateInputDMY
+                value={form.startDate}
+                onChange={(val) => handleChange('startDate', val)}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Fecha de vencimiento (dd/mm/aaaa)</label>
+              <DateInputDMY
+                value={form.endDate}
+                onChange={(val) => handleChange('endDate', val)}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Imagen de la publicidad</label>
+            <div className="image-preview-box">
+              {form.imageUrl && (
+                <div style={{ position: 'relative' }}>
+                  <img src={form.imageUrl} alt="Vista previa" />
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ position: 'absolute', top: 6, right: 6, padding: '4px 8px' }}
+                    onClick={() => handleChange('imageUrl', '')}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label className="btn btn-secondary" style={{ fontSize: 12 }}>
+                  {uploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                  {uploading ? 'Subiendo...' : 'Subir foto'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={uploading}
+                    onChange={handleFileUpload}
+                  />
+                </label>
+                <input
+                  className="form-input"
+                  style={{ flex: 1, minWidth: 160 }}
+                  placeholder="O pegar URL de imagen..."
+                  value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl}
+                  onChange={(e) => handleChange('imageUrl', e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Notas de seguimiento</label>
+            <textarea
+              className="form-textarea"
+              style={{ minHeight: 54 }}
+              placeholder="Ej: Contactar proveedor 10 días antes para renovar..."
+              value={form.notes}
+              onChange={(e) => handleChange('notes', e.target.value)}
+            />
+          </div>
+
+          <div className="modal-footer" style={{ margin: '6px -20px -16px' }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={uploading || saving}>
+              {saving ? 'Guardando...' : initialPoint ? 'Guardar cambios' : 'Agregar punto'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

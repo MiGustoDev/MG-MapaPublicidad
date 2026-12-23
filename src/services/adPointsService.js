@@ -1,0 +1,416 @@
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+
+const STORAGE_KEY = 'mi_gusto_ad_points_v1';
+const BUCKET_NAME = 'ad-images';
+
+const DEMO_POINTS = [
+  {
+    id: 'demo-1',
+    title: 'Cartel Séxtuple Av. Santa Fe y Pueyrredón',
+    description: 'Cartel iluminado orientado al tránsito hacia Palermo. Excelente visibilidad nocturna.',
+    address: 'Av. Santa Fe 2450, CABA',
+    type: 'Vía Pública / Séxtuple',
+    provider: 'Atacama',
+    startDate: '2026-11-01',
+    endDate: '2027-02-28',
+    imageUrl: '',
+    notes: 'Revisar iluminación en enero.',
+    lat: -34.5945,
+    lng: -58.4027,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'demo-2',
+    title: 'Pantalla LED Obelisco',
+    description: 'Pauta rotativa cada 2 minutos en franja horaria de 08:00 a 22:00.',
+    address: 'Av. 9 de Julio y Corrientes, CABA',
+    type: 'Pantalla LED',
+    provider: 'PC Vía Pública',
+    startDate: '2026-12-01',
+    endDate: '2027-01-03',
+    imageUrl: '',
+    notes: 'Confirmar renovación con proveedor antes de fin de mes.',
+    lat: -34.6037,
+    lng: -58.3816,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'demo-3',
+    title: 'Medianera Av. Cabildo y Juramento',
+    description: 'Lona vinílica de gran formato en zona comercial de Belgrano.',
+    address: 'Av. Cabildo 2100, CABA',
+    type: 'Medianera / Lona',
+    provider: 'Sarmiento',
+    startDate: '2026-09-15',
+    endDate: '2026-12-10',
+    imageUrl: '',
+    notes: 'Pauta vencida, verificar retiro o renovación.',
+    lat: -34.5623,
+    lng: -58.4562,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'demo-4',
+    title: 'Estación Palermo - Línea D',
+    description: 'Cartelería en andén y escaleras de acceso principal.',
+    address: 'Av. Santa Fe 4600, CABA',
+    type: 'Subte / Transporte',
+    provider: 'SubTV',
+    startDate: '2027-01-05',
+    endDate: '2027-03-31',
+    imageUrl: '',
+    notes: 'Aprobado por diseño, pendiente de instalación.',
+    lat: -34.5781,
+    lng: -58.4258,
+    createdAt: new Date().toISOString(),
+  },
+];
+
+export const AD_TYPES = [
+  'Vía Pública / Séxtuple',
+  'Pantalla LED',
+  'Medianera / Lona',
+  'Subte / Transporte',
+  'Chupete / Refugio',
+  'Cartel en Local',
+  'Otro',
+];
+
+export function getPointStatus(point) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (point.startDate) {
+    const start = new Date(`${point.startDate}T00:00:00`);
+    if (start > today) return 'planificada';
+  }
+
+  if (point.endDate) {
+    const end = new Date(`${point.endDate}T00:00:00`);
+    const diffDays = Math.ceil((end - today) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) return 'vencida';
+    if (diffDays <= 15) return 'por_vencer';
+  }
+
+  return 'activa';
+}
+
+export function getStatusLabel(status) {
+  const map = {
+    activa: 'Activa',
+    por_vencer: 'Por vencer',
+    vencida: 'Vencida',
+    planificada: 'Planificada',
+  };
+  return map[status] || status;
+}
+
+export function getDaysRemainingText(point) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (point.startDate) {
+    const start = new Date(`${point.startDate}T00:00:00`);
+    if (start > today) {
+      const diff = Math.ceil((start - today) / (1000 * 60 * 60 * 24));
+      return `Inicia en ${diff} día${diff === 1 ? '' : 's'}`;
+    }
+  }
+
+  if (!point.endDate) return 'Sin vencimiento';
+
+  const end = new Date(`${point.endDate}T00:00:00`);
+  const diffDays = Math.ceil((end - today) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    const ago = Math.abs(diffDays);
+    return `Venció hace ${ago} día${ago === 1 ? '' : 's'}`;
+  }
+  if (diffDays === 0) return 'Vence hoy';
+  return `Vence en ${diffDays} día${diffDays === 1 ? '' : 's'}`;
+}
+
+export function formatDate(dateStr) {
+  if (!dateStr) return '—';
+  const [year, month, day] = dateStr.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+function readStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEMO_POINTS));
+      return DEMO_POINTS;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return DEMO_POINTS;
+  }
+}
+
+function writeStorage(points) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(points));
+}
+
+function fromDbRow(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description || '',
+    address: row.address || '',
+    type: row.type || AD_TYPES[0],
+    provider: row.provider || '',
+    startDate: row.start_date || '',
+    endDate: row.end_date || '',
+    imageUrl: row.image_url || '',
+    notes: row.notes || '',
+    lat: row.lat,
+    lng: row.lng,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toDbRow(point) {
+  return {
+    title: point.title,
+    description: point.description || '',
+    address: point.address || '',
+    type: point.type || AD_TYPES[0],
+    provider: point.provider || '',
+    start_date: point.startDate || null,
+    end_date: point.endDate || null,
+    image_url: point.imageUrl || '',
+    notes: point.notes || '',
+    lat: point.lat,
+    lng: point.lng,
+  };
+}
+
+export function exportPointsToCsv(points) {
+  const headers = [
+    'Título',
+    'Estado',
+    'Tipo',
+    'Proveedor',
+    'Dirección',
+    'Fecha inicio',
+    'Fecha vencimiento',
+    'Latitud',
+    'Longitud',
+    'Descripción',
+    'Notas',
+    'Imagen URL',
+  ];
+
+  const escape = (val) => {
+    const s = String(val ?? '').replace(/"/g, '""');
+    return `"${s}"`;
+  };
+
+  const rows = points.map((p) =>
+    [
+      p.title,
+      getStatusLabel(getPointStatus(p)),
+      p.type,
+      p.provider,
+      p.address,
+      formatDate(p.startDate),
+      formatDate(p.endDate),
+      p.lat,
+      p.lng,
+      p.description,
+      p.notes,
+      p.imageUrl && !p.imageUrl.startsWith('data:') ? p.imageUrl : '',
+    ]
+      .map(escape)
+      .join(';')
+  );
+
+  // UTF-8 BOM + semicolon separator so Excel in Spanish opens columns & accents properly
+  const csvContent = '\uFEFF' + [headers.map(escape).join(';'), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const today = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.download = `mi-gusto-publicidades-${today}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function exportPointsToPdf(points) {
+  const today = new Date().toLocaleDateString('es-AR');
+  const rowsHtml = points
+    .map((p) => {
+      const status = getStatusLabel(getPointStatus(p));
+      return `
+        <tr>
+          <td><strong>${p.title}</strong></td>
+          <td>${status}</td>
+          <td>${p.type || '—'}</td>
+          <td>${p.provider || '—'}</td>
+          <td>${p.address || '—'}</td>
+          <td>${formatDate(p.startDate)}</td>
+          <td>${formatDate(p.endDate)}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reporte de Publicidades - Mi Gusto</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #111827; padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e11d48; padding-bottom: 12px; margin-bottom: 16px; }
+    h1 { font-size: 20px; margin: 0; }
+    .meta { font-size: 12px; color: #6b7280; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+    th { background: #f9fafb; font-weight: 700; }
+    tr:nth-child(even) { background: #fcfcfd; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Mi Gusto — Reporte de Publicidades</h1>
+      <div class="meta">Total de puntos: ${points.length}</div>
+    </div>
+    <div class="meta">Generado el ${today}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Título</th>
+        <th>Estado</th>
+        <th>Tipo</th>
+        <th>Proveedor</th>
+        <th>Dirección</th>
+        <th>Inicio</th>
+        <th>Vencimiento</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml || '<tr><td colspan="7" style="text-align:center;">Sin puntos para mostrar</td></tr>'}
+    </tbody>
+  </table>
+  <script>
+    window.onload = function() { window.print(); };
+  </script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=1000,height=700');
+  if (!win) return;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+export const adPointsService = {
+  isCloudEnabled() {
+    return isSupabaseConfigured;
+  },
+
+  async getAll() {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('ad_points')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return (data || []).map(fromDbRow);
+    }
+    return readStorage();
+  },
+
+  async create(pointData) {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('ad_points')
+        .insert([toDbRow(pointData)])
+        .select()
+        .single();
+      if (error) throw error;
+      return fromDbRow(data);
+    }
+    const points = readStorage();
+    const newPoint = {
+      ...pointData,
+      id: crypto.randomUUID ? crypto.randomUUID() : `pt-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    writeStorage([newPoint, ...points]);
+    return newPoint;
+  },
+
+  async update(id, updates) {
+    if (isSupabaseConfigured) {
+      const payload = {};
+      if (updates.title !== undefined) payload.title = updates.title;
+      if (updates.description !== undefined) payload.description = updates.description;
+      if (updates.address !== undefined) payload.address = updates.address;
+      if (updates.type !== undefined) payload.type = updates.type;
+      if (updates.provider !== undefined) payload.provider = updates.provider;
+      if (updates.startDate !== undefined) payload.start_date = updates.startDate || null;
+      if (updates.endDate !== undefined) payload.end_date = updates.endDate || null;
+      if (updates.imageUrl !== undefined) payload.image_url = updates.imageUrl;
+      if (updates.notes !== undefined) payload.notes = updates.notes;
+      if (updates.lat !== undefined) payload.lat = updates.lat;
+      if (updates.lng !== undefined) payload.lng = updates.lng;
+      payload.updated_at = new Date().toISOString();
+
+      const { data, error } = await supabase
+        .from('ad_points')
+        .update(payload)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return fromDbRow(data);
+    }
+    const points = readStorage();
+    const updated = points.map((p) =>
+      p.id === id ? { ...p, ...updates, updatedAt: new Date().toISOString() } : p
+    );
+    writeStorage(updated);
+    return updated.find((p) => p.id === id);
+  },
+
+  async remove(id) {
+    if (isSupabaseConfigured) {
+      const { error } = await supabase.from('ad_points').delete().eq('id', id);
+      if (error) throw error;
+      return true;
+    }
+    const points = readStorage();
+    writeStorage(points.filter((p) => p.id !== id));
+    return true;
+  },
+
+  async uploadImage(file) {
+    if (isSupabaseConfigured) {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(fileName, file, { cacheControl: '3600', upsert: false });
+      if (error) throw error;
+      const { data } = supabase.storage.from(BUCKET_NAME).getPublicUrl(fileName);
+      return data.publicUrl;
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+      reader.readAsDataURL(file);
+    });
+  },
+};

@@ -1,0 +1,376 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  Search,
+  Image as ImageIcon,
+  Menu,
+  X,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  MapPin,
+  Maximize2,
+} from 'lucide-react';
+import {
+  AD_TYPES,
+  adPointsService,
+  exportPointsToCsv,
+  exportPointsToPdf,
+  getDaysRemainingText,
+  getPointStatus,
+  getStatusLabel,
+} from './services/adPointsService';
+import { MapView } from './components/MapView';
+import { AdPointModal } from './components/AdPointModal';
+import { AdDetailDrawer } from './components/AdDetailDrawer';
+import { AddressSearch } from './components/AddressSearch';
+
+export default function App() {
+  const [points, setPoints] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('todos');
+  const [typeFilter, setTypeFilter] = useState('todos');
+  const [providerFilter, setProviderFilter] = useState('todos');
+  const [selectedPoint, setSelectedPoint] = useState(null);
+  const [flyTarget, setFlyTarget] = useState(null);
+  const [isAddingMode, setIsAddingMode] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingPoint, setEditingPoint] = useState(null);
+  const [pendingCoords, setPendingCoords] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [fitTrigger, setFitTrigger] = useState(0);
+
+  useEffect(() => {
+    adPointsService.getAll().then(setPoints).catch((err) => {
+      console.error('Error cargando puntos:', err);
+    });
+  }, []);
+
+  const providers = useMemo(() => {
+    const set = new Set();
+    points.forEach((p) => {
+      if (p.provider && p.provider.trim()) set.add(p.provider.trim());
+    });
+    return Array.from(set).sort();
+  }, [points]);
+
+  const stats = useMemo(() => {
+    const counts = { total: points.length, activa: 0, por_vencer: 0, vencida: 0, planificada: 0 };
+    points.forEach((p) => {
+      counts[getPointStatus(p)] += 1;
+    });
+    return counts;
+  }, [points]);
+
+  const filteredPoints = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return points.filter((p) => {
+      const status = getPointStatus(p);
+      if (statusFilter !== 'todos' && status !== statusFilter) return false;
+      if (typeFilter !== 'todos' && p.type !== typeFilter) return false;
+      if (providerFilter !== 'todos' && (p.provider || '').trim() !== providerFilter) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        (p.address || '').toLowerCase().includes(q) ||
+        (p.provider || '').toLowerCase().includes(q) ||
+        (p.type || '').toLowerCase().includes(q)
+      );
+    });
+  }, [points, search, statusFilter, typeFilter, providerFilter]);
+
+  const handleMapClick = (latlng) => {
+    if (!isAddingMode) return;
+    setPendingCoords(latlng);
+    setEditingPoint(null);
+    setIsAddingMode(false);
+    setModalOpen(true);
+  };
+
+  const handleSavePoint = async (formData) => {
+    if (editingPoint) {
+      const updated = await adPointsService.update(editingPoint.id, formData);
+      setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setSelectedPoint(updated);
+    } else {
+      const created = await adPointsService.create(formData);
+      setPoints((prev) => [created, ...prev]);
+      setSelectedPoint(created);
+    }
+    setModalOpen(false);
+    setEditingPoint(null);
+    setPendingCoords(null);
+  };
+
+  const handleMovePoint = async (id, coords) => {
+    const updated = await adPointsService.update(id, coords);
+    setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPoint(updated);
+  };
+
+  const handleDeletePoint = async (id) => {
+    await adPointsService.remove(id);
+    setPoints((prev) => prev.filter((p) => p.id !== id));
+    if (selectedPoint?.id === id) setSelectedPoint(null);
+  };
+
+  const handleEditPoint = (point) => {
+    setEditingPoint(point);
+    setPendingCoords({ lat: point.lat, lng: point.lng });
+    setModalOpen(true);
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Sidebar */}
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-header">
+          <div className="brand-group">
+            <img
+              src={`${import.meta.env.BASE_URL}logo-mi-gusto-negro.png`}
+              alt="Mi Gusto"
+              className="brand-logo"
+            />
+            <div>
+              <div className="brand-subtitle" style={{ fontWeight: 600, color: '#374151' }}>
+                Mapa de Publicidad
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}>
+            <button
+              className="btn-icon"
+              title="Centrar vista y ver todos los puntos"
+              onClick={() => {
+                setSelectedPoint(null);
+                setFitTrigger((n) => n + 1);
+              }}
+            >
+              <Maximize2 size={16} />
+            </button>
+            <button
+              className="btn-icon"
+              title="Descargar reporte"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+            >
+              <Download size={17} />
+            </button>
+            {exportMenuOpen && (
+              <div className="export-menu">
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    exportPointsToCsv(filteredPoints);
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <FileSpreadsheet size={14} style={{ color: '#059669' }} />
+                  Descargar Excel (.csv)
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    exportPointsToPdf(filteredPoints);
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <FileText size={14} style={{ color: '#dc2626' }} />
+                  Descargar PDF (.pdf)
+                </button>
+              </div>
+            )}
+            <button
+              className="btn-icon"
+              style={{ display: sidebarOpen ? 'inline-flex' : 'none' }}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="stats-row">
+          <div
+            className={`stat-card ${statusFilter === 'todos' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('todos')}
+          >
+            <div className="stat-value">{stats.total}</div>
+            <div className="stat-label">Todos</div>
+          </div>
+          <div
+            className={`stat-card ${statusFilter === 'activa' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('activa')}
+          >
+            <div className="stat-value" style={{ color: '#059669' }}>
+              {stats.activa}
+            </div>
+            <div className="stat-label">Activas</div>
+          </div>
+          <div
+            className={`stat-card ${statusFilter === 'por_vencer' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('por_vencer')}
+          >
+            <div className="stat-value" style={{ color: '#d97706' }}>
+              {stats.por_vencer}
+            </div>
+            <div className="stat-label">Por vencer</div>
+          </div>
+          <div
+            className={`stat-card ${statusFilter === 'vencida' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('vencida')}
+          >
+            <div className="stat-value" style={{ color: '#dc2626' }}>
+              {stats.vencida}
+            </div>
+            <div className="stat-label">Vencidas</div>
+          </div>
+        </div>
+
+        <div className="controls">
+          <div className="search-box">
+            <Search size={15} />
+            <input
+              className="search-input"
+              placeholder="Buscar por título, dirección o proveedor..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <div className="filter-row">
+            <select
+              className="filter-select"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              <option value="todos">Todos los tipos</option>
+              {AD_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="filter-select"
+              value={providerFilter}
+              onChange={(e) => setProviderFilter(e.target.value)}
+            >
+              <option value="todos">Todos los proveedores</option>
+              {providers.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="point-list">
+          {filteredPoints.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">
+                <MapPin size={24} />
+              </div>
+              <div className="empty-title">No hay puntos cargados</div>
+              <div className="empty-text">
+                Hacé clic en cualquier lugar del mapa o buscá una dirección para sumar tu primera publicidad.
+              </div>
+            </div>
+          ) : (
+            filteredPoints.map((point) => {
+              const status = getPointStatus(point);
+              return (
+                <div
+                  key={point.id}
+                  className={`point-card ${selectedPoint?.id === point.id ? 'selected' : ''}`}
+                  onClick={() => {
+                    setSelectedPoint(point);
+                    setSidebarOpen(false);
+                  }}
+                >
+                  <div className="point-thumb">
+                    {point.imageUrl ? (
+                      <img src={point.imageUrl} alt={point.title} />
+                    ) : (
+                      <ImageIcon size={20} />
+                    )}
+                  </div>
+                  <div className="point-info">
+                    <div className="point-title">{point.title}</div>
+                    <div className="point-meta">
+                      {point.address || point.type || 'Sin dirección'}
+                    </div>
+                    <div className="point-footer">
+                      <span className={`badge badge-${status}`}>
+                        {getStatusLabel(status)}
+                      </span>
+                      <span className="days-text">{getDaysRemainingText(point)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Main Map */}
+      <main className="map-wrapper">
+        <button className="mobile-toggle" onClick={() => setSidebarOpen(true)}>
+          <Menu size={16} /> Lista ({points.length})
+        </button>
+
+        <AddressSearch onSelectLocation={(loc) => setFlyTarget(loc)} />
+
+        <MapView
+          points={filteredPoints}
+          selectedPoint={selectedPoint}
+          flyTarget={flyTarget}
+          fitTrigger={fitTrigger}
+          isAddingMode={isAddingMode}
+          onSelectPoint={setSelectedPoint}
+          onMapClick={handleMapClick}
+          onMovePoint={handleMovePoint}
+        />
+
+        <AdDetailDrawer
+          point={selectedPoint}
+          onClose={() => setSelectedPoint(null)}
+          onEdit={handleEditPoint}
+          onDelete={handleDeletePoint}
+        />
+
+        <button
+          className={`map-fab ${isAddingMode ? 'cancel' : ''}`}
+          onClick={() => setIsAddingMode((prev) => !prev)}
+        >
+          {isAddingMode ? (
+            <>
+              <X size={17} /> Cancelar
+            </>
+          ) : (
+            <>
+              <Plus size={18} /> Nuevo punto
+            </>
+          )}
+        </button>
+      </main>
+
+      <AdPointModal
+        isOpen={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingPoint(null);
+        }}
+        onSave={handleSavePoint}
+        initialPoint={editingPoint}
+        initialCoords={pendingCoords}
+      />
+    </div>
+  );
+}
