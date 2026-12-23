@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 
-export function FilterDropdown({ value, options, placeholder, onChange }) {
+export function FilterDropdown({
+  value,
+  options,
+  placeholder,
+  onChange,
+  variant = 'filter',
+}) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -24,12 +30,15 @@ export function FilterDropdown({ value, options, placeholder, onChange }) {
 
   const selectedOption = options.find((opt) => opt.value === value);
   const displayLabel = selectedOption ? selectedOption.label : placeholder;
+  const isField = variant === 'field';
 
   return (
     <div className="gmap-dropdown" ref={containerRef}>
       <button
         type="button"
-        className={`gmap-dropdown-trigger ${open ? 'open' : ''} ${value !== 'todos' ? 'has-value' : ''}`}
+        className={`gmap-dropdown-trigger ${isField ? 'field' : ''} ${open ? 'open' : ''} ${
+          !isField && value !== 'todos' ? 'has-value' : ''
+        }`}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
       >
@@ -38,7 +47,10 @@ export function FilterDropdown({ value, options, placeholder, onChange }) {
       </button>
 
       {open && (
-        <div className="gmap-dropdown-menu" role="listbox">
+        <div
+          className={`gmap-dropdown-menu ${isField ? 'field-menu' : ''}`}
+          role="listbox"
+        >
           {options.map((opt) => {
             const isSelected = opt.value === value;
             return (

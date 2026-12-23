@@ -621,7 +621,7 @@ export default function App() {
         )}
 
         <button className="mobile-toggle" onClick={() => setSidebarOpen(true)}>
-          <Menu size={16} /> Lista ({filteredPoints.length})
+          <Menu size={16} /> Lista
         </button>
 
         <AddressSearch
@@ -670,15 +670,28 @@ export default function App() {
             </span>
           </button>
 
-          <button
-            type="button"
-            className={`ooh-chip ${showBranches ? 'active' : ''}`}
-            onClick={() => setShowBranches((prev) => !prev)}
-            title="Mostrar u ocultar locales Mi Gusto"
-          >
-            <Store size={13} />
-            Locales ({branches.length})
-          </button>
+          <div className="ooh-branches-group">
+            <button
+              type="button"
+              className={`ooh-chip ${showBranches ? 'active' : ''}`}
+              onClick={() => setShowBranches((prev) => !prev)}
+              title="Mostrar u ocultar locales Mi Gusto"
+            >
+              <Store size={13} />
+              Locales
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="ooh-chip-add"
+                onClick={() => setBranchesModalOpen(true)}
+                title="Gestionar sucursales de Mi Gusto"
+                aria-label="Gestionar sucursales de Mi Gusto"
+              >
+                <Plus size={13} />
+              </button>
+            )}
+          </div>
 
           {showBranches && branches.length > 0 && (
             <select
@@ -692,17 +705,6 @@ export default function App() {
               <option value={1000}>Radio 1 km</option>
               <option value={2000}>Radio 2 km</option>
             </select>
-          )}
-
-          {canEdit && (
-            <button
-              type="button"
-              className="ooh-chip"
-              onClick={() => setBranchesModalOpen(true)}
-              title="Gestionar locales Mi Gusto"
-            >
-              + Local
-            </button>
           )}
         </div>
 

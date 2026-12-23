@@ -19,7 +19,7 @@ export function ConfirmDialog({
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={18} style={{ color: '#dc2626' }} />
+            <AlertTriangle size={18} style={{ color: 'var(--brand)' }} />
             <h2 className="modal-title">{title}</h2>
           </div>
           <button type="button" className="btn-icon" onClick={onCancel} aria-label="Cerrar">
@@ -28,15 +28,15 @@ export function ConfirmDialog({
         </div>
 
         <div className="modal-body">
-          <p style={{ fontSize: 13.5, color: '#374151', lineHeight: 1.5 }}>{message}</p>
+          <p style={{ fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{message}</p>
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
-            Cancelar
-          </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm}>
+          <button type="button" className="btn btn-primary btn-pill" onClick={onConfirm}>
             {confirmLabel}
+          </button>
+          <button type="button" className="btn btn-secondary btn-pill" onClick={onCancel}>
+            Cancelar
           </button>
         </div>
       </div>
