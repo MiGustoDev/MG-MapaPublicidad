@@ -9,8 +9,10 @@ import {
   Move,
 } from 'lucide-react';
 import {
+  formatCurrency,
   formatDate,
   getDaysRemainingText,
+  getPhysicalStatusLabel,
   getPointStatus,
   getStatusLabel,
 } from '../services/adPointsService';
@@ -71,6 +73,18 @@ export function AdDetailDrawer({ point, canEdit = true, onClose, onEdit, onDelet
           <div className="detail-item">
             <div className="detail-item-label">Proveedor</div>
             <div className="detail-item-value">{point.provider || '—'}</div>
+          </div>
+          <div className="detail-item">
+            <div className="detail-item-label">Campaña</div>
+            <div className="detail-item-value">{point.campaign || '—'}</div>
+          </div>
+          <div className="detail-item">
+            <div className="detail-item-label">Inversión mensual</div>
+            <div className="detail-item-value">{formatCurrency(point.monthlyCost)}</div>
+          </div>
+          <div className="detail-item">
+            <div className="detail-item-label">Estado físico</div>
+            <div className="detail-item-value">{getPhysicalStatusLabel(point.physicalStatus)}</div>
           </div>
           <div className="detail-item">
             <div className="detail-item-label">

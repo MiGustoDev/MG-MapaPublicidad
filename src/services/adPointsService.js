@@ -76,6 +76,29 @@ export const AD_TYPES = [
   'Otro',
 ];
 
+export const PHYSICAL_STATUSES = [
+  { value: 'ok', label: 'OK / Visible' },
+  { value: 'pendiente', label: 'Pendiente instalación' },
+  { value: 'luz_apagada', label: 'Luz apagada' },
+  { value: 'danado', label: 'Dañado / Revisar' },
+];
+
+export function getPhysicalStatusLabel(status) {
+  const found = PHYSICAL_STATUSES.find((s) => s.value === status);
+  return found ? found.label : 'OK / Visible';
+}
+
+export function formatCurrency(amount) {
+  if (amount === null || amount === undefined || amount === '') return '—';
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return '—';
+  return new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    maximumFractionDigits: 0,
+  }).format(num);
+}
+
 export function getPointStatus(point) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -161,6 +184,9 @@ function fromDbRow(row) {
     address: row.address || '',
     type: row.type || AD_TYPES[0],
     provider: row.provider || '',
+    campaign: row.campaign || '',
+    monthlyCost: row.monthly_cost ?? '',
+    physicalStatus: row.physical_status || 'ok',
     startDate: row.start_date || '',
     endDate: row.end_date || '',
     imageUrl: row.image_url || '',
@@ -173,12 +199,19 @@ function fromDbRow(row) {
 }
 
 function toDbRow(point) {
+  const cost =
+    point.monthlyCost === '' || point.monthlyCost === null || point.monthlyCost === undefined
+      ? null
+      : Number(point.monthlyCost);
   return {
     title: point.title,
     description: point.description || '',
     address: point.address || '',
     type: point.type || AD_TYPES[0],
     provider: point.provider || '',
+    campaign: point.campaign || '',
+    monthly_cost: Number.isFinite(cost) ? cost : null,
+    physical_status: point.physicalStatus || 'ok',
     start_date: point.startDate || null,
     end_date: point.endDate || null,
     image_url: point.imageUrl || '',
@@ -192,8 +225,11 @@ export function exportPointsToCsv(points) {
   const headers = [
     'Título',
     'Estado',
+    'Estado físico',
+    'Campaña',
     'Tipo',
     'Proveedor',
+    'Inversión mensual',
     'Dirección',
     'Fecha inicio',
     'Fecha vencimiento',
@@ -213,8 +249,13 @@ export function exportPointsToCsv(points) {
     [
       p.title,
       getStatusLabel(getPointStatus(p)),
+      getPhysicalStatusLabel(p.physicalStatus),
+      p.campaign || '',
       p.type,
       p.provider,
+      p.monthlyCost !== '' && p.monthlyCost !== null && p.monthlyCost !== undefined
+        ? p.monthlyCost
+        : '',
       p.address,
       formatDate(p.startDate),
       formatDate(p.endDate),
@@ -455,6 +496,15 @@ export const adPointsService = {
       if (updates.address !== undefined) payload.address = updates.address;
       if (updates.type !== undefined) payload.type = updates.type;
       if (updates.provider !== undefined) payload.provider = updates.provider;
+      if (updates.campaign !== undefined) payload.campaign = updates.campaign;
+      if (updates.monthlyCost !== undefined) {
+        const cost =
+          updates.monthlyCost === '' || updates.monthlyCost === null
+            ? null
+            : Number(updates.monthlyCost);
+        payload.monthly_cost = Number.isFinite(cost) ? cost : null;
+      }
+      if (updates.physicalStatus !== undefined) payload.physical_status = updates.physicalStatus;
       if (updates.startDate !== undefined) payload.start_date = updates.startDate || null;
       if (updates.endDate !== undefined) payload.end_date = updates.endDate || null;
       if (updates.imageUrl !== undefined) payload.image_url = updates.imageUrl;

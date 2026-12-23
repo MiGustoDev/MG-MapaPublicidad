@@ -1,4 +1,4 @@
--- Tabla lista para Supabase (copiar y ejecutar en SQL Editor)
+-- Tabla principal de puntos de publicidad (copiar y ejecutar en SQL Editor)
 create table if not exists public.ad_points (
   id uuid default gen_random_uuid() primary key,
   title text not null,
@@ -6,6 +6,9 @@ create table if not exists public.ad_points (
   address text default '',
   type text default 'Vía Pública / Séxtuple',
   provider text default '',
+  campaign text default '',
+  monthly_cost numeric(12, 2),
+  physical_status text default 'ok',
   start_date date,
   end_date date,
   image_url text default '',
@@ -15,6 +18,11 @@ create table if not exists public.ad_points (
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
+
+-- Migración segura si la tabla ya existía sin los campos de Marketing OOH
+alter table public.ad_points add column if not exists campaign text default '';
+alter table public.ad_points add column if not exists monthly_cost numeric(12, 2);
+alter table public.ad_points add column if not exists physical_status text default 'ok';
 
 -- Habilitar Row Level Security:
 -- Lectura pública (para compartir el mapa en modo solo lectura)
@@ -47,6 +55,36 @@ create policy "Actualizacion autenticada de puntos"
 
 create policy "Eliminacion autenticada de puntos"
   on public.ad_points for delete
+  to authenticated
+  using (true);
+
+-- Tabla de sucursales / locales Mi Gusto para análisis de cobertura
+create table if not exists public.branches (
+  id uuid default gen_random_uuid() primary key,
+  name text not null,
+  address text default '',
+  lat double precision not null,
+  lng double precision not null,
+  created_at timestamptz default now()
+);
+
+alter table public.branches enable row level security;
+
+drop policy if exists "Lectura publica de sucursales" on public.branches;
+drop policy if exists "Insercion autenticada de sucursales" on public.branches;
+drop policy if exists "Eliminacion autenticada de sucursales" on public.branches;
+
+create policy "Lectura publica de sucursales"
+  on public.branches for select
+  using (true);
+
+create policy "Insercion autenticada de sucursales"
+  on public.branches for insert
+  to authenticated
+  with check (true);
+
+create policy "Eliminacion autenticada de sucursales"
+  on public.branches for delete
   to authenticated
   using (true);
 

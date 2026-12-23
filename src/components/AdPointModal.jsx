@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { X, Upload, Trash2, Loader2, Calendar } from 'lucide-react';
-import { AD_TYPES, adPointsService } from '../services/adPointsService';
+import { AD_TYPES, PHYSICAL_STATUSES, adPointsService } from '../services/adPointsService';
 
 const EMPTY_FORM = {
   title: '',
@@ -8,6 +8,9 @@ const EMPTY_FORM = {
   address: '',
   type: AD_TYPES[0],
   provider: '',
+  campaign: '',
+  monthlyCost: '',
+  physicalStatus: 'ok',
   startDate: '',
   endDate: '',
   imageUrl: '',
@@ -246,6 +249,45 @@ function AdPointModalForm({ onClose, onSave, initialPoint, initialCoords }) {
                 onChange={(e) => handleChange('provider', e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Campaña / Motivo</label>
+              <input
+                className="form-input"
+                placeholder="Ej: Empanadas, Franquicias..."
+                value={form.campaign}
+                onChange={(e) => handleChange('campaign', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Inversión mensual ($ ARS)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className="form-input"
+                placeholder="Ej: 450000"
+                value={form.monthlyCost}
+                onChange={(e) => handleChange('monthlyCost', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Estado físico del soporte</label>
+            <select
+              className="form-select"
+              value={form.physicalStatus || 'ok'}
+              onChange={(e) => handleChange('physicalStatus', e.target.value)}
+            >
+              {PHYSICAL_STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="form-group">

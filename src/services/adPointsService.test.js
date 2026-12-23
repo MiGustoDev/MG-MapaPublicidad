@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   exportPointsToPdf,
+  formatCurrency,
   formatDate,
   getDaysRemainingText,
+  getPhysicalStatusLabel,
   getPointStatus,
   getStatusLabel,
 } from './adPointsService';
@@ -52,17 +54,25 @@ describe('adPointsService helpers', () => {
     });
   });
 
-  describe('formatDate & getStatusLabel', () => {
+  describe('formatDate, formatCurrency & labels', () => {
     it('formats YYYY-MM-DD to DD/MM/YYYY', () => {
       expect(formatDate('2026-12-23')).toBe('23/12/2026');
       expect(formatDate('')).toBe('—');
     });
 
-    it('returns human labels for statuses', () => {
+    it('formats ARS currency and handles empty values', () => {
+      expect(formatCurrency('')).toBe('—');
+      expect(formatCurrency(null)).toBe('—');
+      expect(formatCurrency(450000)).toContain('450.000');
+    });
+
+    it('returns human labels for statuses and physical status', () => {
       expect(getStatusLabel('activa')).toBe('Activa');
       expect(getStatusLabel('por_vencer')).toBe('Por vencer');
       expect(getStatusLabel('vencida')).toBe('Vencida');
       expect(getStatusLabel('planificada')).toBe('Planificada');
+      expect(getPhysicalStatusLabel('luz_apagada')).toBe('Luz apagada');
+      expect(getPhysicalStatusLabel('unknown')).toBe('OK / Visible');
     });
   });
 

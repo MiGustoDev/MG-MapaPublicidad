@@ -16,23 +16,29 @@ import {
   AlertCircle,
   Cloud,
   HardDrive,
+  Layers,
+  Store,
+  Share2,
 } from 'lucide-react';
 import {
   AD_TYPES,
   adPointsService,
   exportPointsToCsv,
   exportPointsToPdf,
+  formatCurrency,
   getDaysRemainingText,
   getPointStatus,
   getStatusLabel,
 } from './services/adPointsService';
 import { authService } from './services/authService';
+import { branchesService } from './services/branchesService';
 import { MapView } from './components/MapView';
 import { AdPointModal } from './components/AdPointModal';
 import { AdDetailDrawer } from './components/AdDetailDrawer';
 import { AddressSearch } from './components/AddressSearch';
 import { LoginModal } from './components/LoginModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { BranchesModal } from './components/BranchesModal';
 
 export default function App() {
   const [points, setPoints] = useState([]);
@@ -55,12 +61,20 @@ export default function App() {
   const [errorBanner, setErrorBanner] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(null);
+  const [baseLayer, setBaseLayer] = useState('street');
+  const [branches, setBranches] = useState([]);
+  const [showBranches, setShowBranches] = useState(true);
+  const [branchRadius, setBranchRadius] = useState(0);
+  const [branchesModalOpen, setBranchesModalOpen] = useState(false);
 
   const exportMenuRef = useRef(null);
   const toastTimerRef = useRef(null);
 
   const isCloud = adPointsService.isCloudEnabled();
-  const canEdit = !isCloud || Boolean(session);
+  const isReadOnlyParam =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('view') === 'readonly';
+  const canEdit = !isReadOnlyParam && (!isCloud || Boolean(session));
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ message, type });
@@ -88,6 +102,8 @@ export default function App() {
         setExportMenuOpen(false);
       } else if (deleteTarget) {
         setDeleteTarget(null);
+      } else if (branchesModalOpen) {
+        setBranchesModalOpen(false);
       } else if (loginModalOpen) {
         setLoginModalOpen(false);
       } else if (modalOpen) {
@@ -105,7 +121,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [exportMenuOpen, deleteTarget, loginModalOpen, modalOpen, isAddingMode, selectedPoint]);
+  }, [exportMenuOpen, deleteTarget, branchesModalOpen, loginModalOpen, modalOpen, isAddingMode, selectedPoint]);
 
   const loadPoints = useCallback(async () => {
     setLoadingPoints(true);
@@ -138,6 +154,9 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    branchesService.getAll().then((data) => {
+      if (active) setBranches(data);
+    });
     adPointsService
       .getAll()
       .then((data) => {
@@ -188,10 +207,18 @@ export default function App() {
         p.title.toLowerCase().includes(q) ||
         (p.address || '').toLowerCase().includes(q) ||
         (p.provider || '').toLowerCase().includes(q) ||
+        (p.campaign || '').toLowerCase().includes(q) ||
         (p.type || '').toLowerCase().includes(q)
       );
     });
   }, [points, search, statusFilter, typeFilter, providerFilter]);
+
+  const totalMonthlyInvestment = useMemo(() => {
+    return filteredPoints.reduce((acc, p) => {
+      const val = Number(p.monthlyCost);
+      return Number.isFinite(val) && val > 0 ? acc + val : acc;
+    }, 0);
+  }, [filteredPoints]);
 
   const handleMapClick = (latlng) => {
     if (!canEdit || !isAddingMode) return;
@@ -278,6 +305,34 @@ export default function App() {
     setModalOpen(true);
   };
 
+  const handleAddBranch = async (branchData) => {
+    const created = await branchesService.create(branchData);
+    setBranches((prev) => [...prev, created]);
+    showToast('Local agregado al mapa.', 'success');
+  };
+
+  const handleDeleteBranch = async (id) => {
+    try {
+      await branchesService.remove(id);
+      setBranches((prev) => prev.filter((b) => b.id !== id));
+      showToast('Local eliminado.', 'success');
+    } catch (err) {
+      console.error('Error eliminando local:', err);
+      showToast('No se pudo eliminar el local.', 'error');
+    }
+  };
+
+  const handleCopyReadOnlyLink = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'readonly');
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      showToast('Link de solo lectura copiado al portapapeles.', 'success');
+    } catch {
+      showToast('No se pudo copiar el link.', 'error');
+    }
+  };
+
   return (
     <div className="app-shell">
       {/* Sidebar */}
@@ -346,6 +401,17 @@ export default function App() {
                 >
                   <FileText size={14} style={{ color: '#dc2626' }} />
                   Descargar PDF (.pdf)
+                </button>
+                <button
+                  type="button"
+                  className="export-menu-item"
+                  onClick={() => {
+                    handleCopyReadOnlyLink();
+                    setExportMenuOpen(false);
+                  }}
+                >
+                  <Share2 size={14} style={{ color: '#2563eb' }} />
+                  Copiar link solo lectura
                 </button>
               </div>
             )}
@@ -466,6 +532,13 @@ export default function App() {
               ))}
             </select>
           </div>
+
+          {totalMonthlyInvestment > 0 && (
+            <div className="investment-summary-pill">
+              <span>Inversión mensual visible:</span>
+              <strong>{formatCurrency(totalMonthlyInvestment)}</strong>
+            </div>
+          )}
         </div>
 
         <div className="point-list">
@@ -594,11 +667,62 @@ export default function App() {
           fitTrigger={fitTrigger}
           isAddingMode={isAddingMode}
           canEdit={canEdit}
+          baseLayer={baseLayer}
+          branches={branches}
+          showBranches={showBranches}
+          branchRadius={branchRadius}
           onSelectPoint={setSelectedPoint}
           onMapClick={handleMapClick}
           onSearchMarkerClick={handleSearchMarkerClick}
           onMovePoint={handleMovePoint}
         />
+
+        <div className="map-ooh-toolbar">
+          <button
+            type="button"
+            className={`ooh-chip ${baseLayer === 'satellite' ? 'active' : ''}`}
+            onClick={() => setBaseLayer((prev) => (prev === 'street' ? 'satellite' : 'street'))}
+            title="Alternar vista Calles / Satélite"
+          >
+            <Layers size={13} />
+            {baseLayer === 'satellite' ? 'Satélite' : 'Calles'}
+          </button>
+
+          <button
+            type="button"
+            className={`ooh-chip ${showBranches ? 'active' : ''}`}
+            onClick={() => setShowBranches((prev) => !prev)}
+            title="Mostrar u ocultar locales Mi Gusto"
+          >
+            <Store size={13} />
+            Locales ({branches.length})
+          </button>
+
+          {showBranches && branches.length > 0 && (
+            <select
+              className="ooh-radius-select"
+              value={branchRadius}
+              onChange={(e) => setBranchRadius(Number(e.target.value))}
+              title="Radio de cobertura alrededor de cada local"
+            >
+              <option value={0}>Sin radio</option>
+              <option value={500}>Radio 500m</option>
+              <option value={1000}>Radio 1 km</option>
+              <option value={2000}>Radio 2 km</option>
+            </select>
+          )}
+
+          {canEdit && (
+            <button
+              type="button"
+              className="ooh-chip"
+              onClick={() => setBranchesModalOpen(true)}
+              title="Gestionar locales Mi Gusto"
+            >
+              + Local
+            </button>
+          )}
+        </div>
 
         <AdDetailDrawer
           point={selectedPoint}
@@ -660,6 +784,15 @@ export default function App() {
         confirmLabel="Sí, eliminar"
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <BranchesModal
+        isOpen={branchesModalOpen}
+        onClose={() => setBranchesModalOpen(false)}
+        branches={branches}
+        canEdit={canEdit}
+        onAddBranch={handleAddBranch}
+        onDeleteBranch={handleDeleteBranch}
       />
     </div>
   );

@@ -28,6 +28,10 @@ export function MapView({
   fitTrigger,
   isAddingMode,
   canEdit = true,
+  baseLayer = 'street',
+  branches = [],
+  showBranches = true,
+  branchRadius = 0,
   onSelectPoint,
   onMapClick,
   onSearchMarkerClick,
@@ -35,7 +39,9 @@ export function MapView({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const clusterLayerRef = useRef(null);
+  const branchLayerRef = useRef(null);
   const markersMapRef = useRef(new Map());
   const searchMarkerRef = useRef(null);
   const pointsRef = useRef(points);
@@ -74,14 +80,18 @@ export function MapView({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
+    tileLayerRef.current = tileLayer;
 
     map.on('click', (e) => {
       onMapClickRef.current?.(e.latlng);
     });
+
+    const branchLayer = L.layerGroup().addTo(map);
+    branchLayerRef.current = branchLayer;
 
     const clusterGroup = new MarkerClusterGroup({
       showCoverageOnHover: false,
@@ -98,9 +108,70 @@ export function MapView({
       markersMap.clear();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
+      branchLayerRef.current = null;
       clusterLayerRef.current = null;
     };
   }, []);
+
+  // Switch between Street (OSM) and Satellite (Esri) base layers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const nextUrl =
+      baseLayer === 'satellite'
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const nextAttribution =
+      baseLayer === 'satellite'
+        ? 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+        : '&copy; OpenStreetMap contributors';
+
+    tileLayerRef.current = L.tileLayer(nextUrl, {
+      attribution: nextAttribution,
+      maxZoom: 19,
+    }).addTo(map);
+    tileLayerRef.current.bringToBack();
+  }, [baseLayer]);
+
+  // Render Mi Gusto branches and optional coverage radius
+  useEffect(() => {
+    const layer = branchLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!showBranches || !branches.length) return;
+
+    const branchIcon = L.divIcon({
+      className: 'custom-branch-pin',
+      html: '<div class="branch-dot">MG</div>',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+
+    branches.forEach((b) => {
+      if (branchRadius > 0) {
+        L.circle([b.lat, b.lng], {
+          radius: branchRadius,
+          color: '#111827',
+          weight: 1.5,
+          dashArray: '5 5',
+          fillColor: '#e11d48',
+          fillOpacity: 0.07,
+          interactive: false,
+        }).addTo(layer);
+      }
+
+      L.marker([b.lat, b.lng], { icon: branchIcon })
+        .bindTooltip(`Local: ${b.name}${b.address ? ` · ${b.address}` : ''}`, {
+          direction: 'top',
+          offset: [0, -14],
+        })
+        .addTo(layer);
+    });
+  }, [branches, showBranches, branchRadius]);
 
   // Incrementally sync clustered markers whenever points, selection, or permissions change
   useEffect(() => {
