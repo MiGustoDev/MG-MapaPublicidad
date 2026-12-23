@@ -1,33 +1,59 @@
 import { useState } from 'react';
-import { X, Lock, Loader2 } from 'lucide-react';
+import { X, LogIn, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export function LoginModal({ isOpen, onClose, onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
   const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    setFieldErrors({ email: '', password: '' });
+    setErrorMsg('');
+    setShowPassword(false);
+    onClose();
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !password) {
-      setErrorMsg('Ingresá tu email y contraseña.');
+    const nextErrors = { email: '', password: '' };
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail) {
+      nextErrors.email = 'Ingresá tu email.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextErrors.email = 'Ingresá un formato de email válido.';
+    }
+
+    if (!password) {
+      nextErrors.password = 'Ingresá tu contraseña.';
+    }
+
+    if (nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors);
+      setErrorMsg('');
       return;
     }
+
+    setFieldErrors({ email: '', password: '' });
     setErrorMsg('');
     setLoading(true);
     try {
-      await onLogin(email, password);
+      await onLogin(trimmedEmail, password);
       setEmail('');
       setPassword('');
+      setShowPassword(false);
       onClose();
     } catch (err) {
       const msg = err?.message || '';
       if (msg.toLowerCase().includes('invalid login credentials')) {
-        setErrorMsg('Email o contraseña incorrectos.');
+        setErrorMsg('El email o la contraseña son incorrectos.');
       } else {
-        setErrorMsg(msg || 'No se pudo iniciar sesión.');
+        setErrorMsg(msg || 'No se pudo iniciar sesión. Verificá los datos.');
       }
     } finally {
       setLoading(false);
@@ -35,73 +61,82 @@ export function LoginModal({ isOpen, onClose, onLogin }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={handleClose}>
       <div
-        className="modal-card"
+        className="modal-card gmap-login-card"
         style={{ maxWidth: 400 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={17} style={{ color: 'var(--brand)' }} />
+            <LogIn size={17} style={{ color: 'var(--brand)' }} />
             <h2 className="modal-title">Acceso equipo Mi Gusto</h2>
           </div>
-          <button className="btn-icon" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="btn-icon" onClick={handleClose} aria-label="Cerrar">
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form onSubmit={handleSubmit} noValidate className="modal-body">
           <p style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
             Iniciá sesión con tu cuenta autorizada para crear, editar o eliminar puntos de publicidad.
           </p>
 
-          {errorMsg && (
-            <div
-              style={{
-                background: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#b91c1c',
-                padding: '9px 12px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                fontWeight: 500,
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
           <div className="form-group">
-            <label className="form-label">Email</label>
+            <label className="form-label">
+              Email <span className="required-star">*</span>
+            </label>
             <input
               type="email"
-              className="form-input"
-              required
+              className={`form-input ${fieldErrors.email ? 'input-error' : ''}`}
               autoFocus
               placeholder="marketing@migusto.com.ar"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+                if (errorMsg) setErrorMsg('');
+              }}
             />
+            {fieldErrors.email && <span className="field-error-text">{fieldErrors.email}</span>}
           </div>
 
           <div className="form-group">
-            <label className="form-label">Contraseña</label>
-            <input
-              type="password"
-              className="form-input"
-              required
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <label className="form-label">
+              Contraseña <span className="required-star">*</span>
+            </label>
+            <div className="password-input-wrap">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                className={`form-input ${fieldErrors.password ? 'input-error' : ''}`}
+                style={{ paddingRight: 38 }}
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+                  if (errorMsg) setErrorMsg('');
+                }}
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+            {fieldErrors.password && (
+              <span className="field-error-text">{fieldErrors.password}</span>
+            )}
           </div>
 
+          {errorMsg && <div className="field-error-text">{errorMsg}</div>}
+
           <div className="modal-footer" style={{ margin: '6px -20px -16px' }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
-              Cancelar
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={loading}>
+            <button type="submit" className="btn btn-primary btn-pill" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 size={14} className="spin" /> Ingresando...
@@ -109,6 +144,14 @@ export function LoginModal({ isOpen, onClose, onLogin }) {
               ) : (
                 'Iniciar sesión'
               )}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-pill"
+              onClick={handleClose}
+              disabled={loading}
+            >
+              Cancelar
             </button>
           </div>
         </form>
