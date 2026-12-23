@@ -36,6 +36,7 @@ export function MapView({
   onMapClick,
   onSearchMarkerClick,
   onMovePoint,
+  onFitAll,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -49,6 +50,11 @@ export function MapView({
   const onMapClickRef = useRef(onMapClick);
   const onSearchMarkerClickRef = useRef(onSearchMarkerClick);
   const onMovePointRef = useRef(onMovePoint);
+  const onFitAllRef = useRef(onFitAll);
+
+  useEffect(() => {
+    onFitAllRef.current = onFitAll;
+  }, [onFitAll]);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -77,8 +83,34 @@ export function MapView({
     const map = L.map(containerRef.current, {
       center: [-34.595, -58.415],
       zoom: 12,
-      zoomControl: true,
+      zoomControl: false,
     });
+
+    if (map.attributionControl) {
+      map.attributionControl.setPrefix(false);
+    }
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const FitControl = L.Control.extend({
+      options: { position: 'bottomright' },
+      onAdd() {
+        const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control gmap-fit-control');
+        const btn = L.DomUtil.create('a', '', container);
+        btn.href = '#';
+        btn.title = 'Ver todos los puntos';
+        btn.setAttribute('aria-label', 'Ver todos los puntos');
+        btn.innerHTML =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>';
+        L.DomEvent.disableClickPropagation(container);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          onFitAllRef.current?.();
+        };
+        return container;
+      },
+    });
+    new FitControl().addTo(map);
 
     const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',

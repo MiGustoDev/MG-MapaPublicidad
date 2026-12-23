@@ -9,16 +9,16 @@ import {
   FileSpreadsheet,
   FileText,
   MapPin,
-  Maximize2,
-  Lock,
+  LogIn,
   LogOut,
   Loader2,
   AlertCircle,
-  Cloud,
   HardDrive,
   Layers,
   Store,
   Share2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   AD_TYPES,
@@ -39,6 +39,7 @@ import { AddressSearch } from './components/AddressSearch';
 import { LoginModal } from './components/LoginModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { BranchesModal } from './components/BranchesModal';
+import { FilterDropdown } from './components/FilterDropdown';
 
 export default function App() {
   const [points, setPoints] = useState([]);
@@ -53,6 +54,7 @@ export default function App() {
   const [editingPoint, setEditingPoint] = useState(null);
   const [pendingCoords, setPendingCoords] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [session, setSession] = useState(null);
@@ -335,8 +337,8 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {/* Sidebar */}
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+      {/* Floating Sidebar (Google Maps style) */}
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-header">
           <div className="brand-group">
             <img
@@ -345,32 +347,22 @@ export default function App() {
               className="brand-logo"
             />
             <div>
-              <div className="brand-subtitle" style={{ fontWeight: 600, color: '#374151' }}>
-                Mapa de Publicidad
+              <div className="brand-subtitle" style={{ fontWeight: 700, color: '#141416' }}>
+                Mapa publicitario
               </div>
             </div>
           </div>
 
           <div
             ref={exportMenuRef}
-            style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }}
+            style={{ display: 'flex', alignItems: 'center', gap: 2, position: 'relative' }}
           >
             <button
               className="btn-icon"
-              title="Centrar vista y ver todos los puntos"
-              onClick={() => {
-                setSelectedPoint(null);
-                setFitTrigger((n) => n + 1);
-              }}
-            >
-              <Maximize2 size={16} />
-            </button>
-            <button
-              className="btn-icon"
-              title="Descargar reporte"
+              title="Descargar o compartir"
               onClick={() => setExportMenuOpen((prev) => !prev)}
             >
-              <Download size={17} />
+              <Download size={16} />
             </button>
             {exportMenuOpen && (
               <div className="export-menu">
@@ -426,72 +418,48 @@ export default function App() {
                 </button>
               ) : (
                 <button
-                  className="btn-auth-pill"
+                  className="btn-icon"
                   title="Iniciar sesión para editar"
                   onClick={() => setLoginModalOpen(true)}
                 >
-                  <Lock size={12} /> Ingresar
+                  <LogIn size={16} />
                 </button>
               ))}
             <button
-              className="btn-icon"
-              style={{ display: sidebarOpen ? 'inline-flex' : 'none' }}
+              className="btn-icon desktop-collapse-btn"
+              title="Ocultar panel lateral"
+              onClick={() => setSidebarCollapsed(true)}
+            >
+              <PanelLeftClose size={16} />
+            </button>
+            <button
+              className="btn-icon mobile-close-btn"
               onClick={() => setSidebarOpen(false)}
+              aria-label="Cerrar panel"
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        <div className="stats-row">
-          <button
-            type="button"
-            className={`stat-card ${statusFilter === 'todos' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('todos')}
-          >
-            <div className="stat-value">{stats.total}</div>
-            <div className="stat-label">Todos</div>
-          </button>
-          <button
-            type="button"
-            className={`stat-card ${statusFilter === 'activa' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('activa')}
-          >
-            <div className="stat-value" style={{ color: '#059669' }}>
-              {stats.activa}
-            </div>
-            <div className="stat-label">Activas</div>
-          </button>
-          <button
-            type="button"
-            className={`stat-card ${statusFilter === 'por_vencer' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('por_vencer')}
-          >
-            <div className="stat-value" style={{ color: '#d97706' }}>
-              {stats.por_vencer}
-            </div>
-            <div className="stat-label">Por vencer</div>
-          </button>
-          <button
-            type="button"
-            className={`stat-card ${statusFilter === 'vencida' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('vencida')}
-          >
-            <div className="stat-value" style={{ color: '#dc2626' }}>
-              {stats.vencida}
-            </div>
-            <div className="stat-label">Vencidas</div>
-          </button>
-          <button
-            type="button"
-            className={`stat-card ${statusFilter === 'planificada' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('planificada')}
-          >
-            <div className="stat-value" style={{ color: '#2563eb' }}>
-              {stats.planificada}
-            </div>
-            <div className="stat-label">Planif.</div>
-          </button>
+        <div className="status-tabs-row">
+          {[
+            { key: 'todos', label: 'Todos', count: stats.total },
+            { key: 'activa', label: 'Activas', count: stats.activa },
+            { key: 'por_vencer', label: 'Por vencer', count: stats.por_vencer },
+            { key: 'vencida', label: 'Vencidas', count: stats.vencida },
+            { key: 'planificada', label: 'Planif.', count: stats.planificada },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`status-tab ${statusFilter === tab.key ? 'active' : ''}`}
+              onClick={() => setStatusFilter(tab.key)}
+            >
+              <span>{tab.label}</span>
+              <span className="status-tab-count">{tab.count}</span>
+            </button>
+          ))}
         </div>
 
         <div className="controls">
@@ -499,38 +467,32 @@ export default function App() {
             <Search size={15} />
             <input
               className="search-input"
-              placeholder="Buscar por título, dirección o proveedor..."
+              placeholder="Filtrar lista por título, dirección o proveedor..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
           <div className="filter-row">
-            <select
-              className="filter-select"
+            <FilterDropdown
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-            >
-              <option value="todos">Todos los tipos</option>
-              {AD_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              onChange={setTypeFilter}
+              placeholder="Todos los tipos"
+              options={[
+                { value: 'todos', label: 'Todos los tipos' },
+                ...AD_TYPES.map((t) => ({ value: t, label: t })),
+              ]}
+            />
 
-            <select
-              className="filter-select"
+            <FilterDropdown
               value={providerFilter}
-              onChange={(e) => setProviderFilter(e.target.value)}
-            >
-              <option value="todos">Todos los proveedores</option>
-              {providers.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+              onChange={setProviderFilter}
+              placeholder="Todos los proveedores"
+              options={[
+                { value: 'todos', label: 'Todos los proveedores' },
+                ...providers.map((p) => ({ value: p, label: p })),
+              ]}
+            />
           </div>
 
           {totalMonthlyInvestment > 0 && (
@@ -600,24 +562,25 @@ export default function App() {
                     setSidebarOpen(false);
                   }}
                 >
+                  <div className="point-info">
+                    <div className="point-title">{point.title}</div>
+                    <div className="point-meta">
+                      {point.address || point.type || 'Sin dirección'}
+                    </div>
+                    <div className="point-status-line">
+                      <span className={`status-text status-text-${status}`}>
+                        {getStatusLabel(status)}
+                      </span>
+                      <span className="status-sep">·</span>
+                      <span className="days-text">{getDaysRemainingText(point)}</span>
+                    </div>
+                  </div>
                   <div className="point-thumb">
                     {point.imageUrl ? (
                       <img src={point.imageUrl} alt={point.title} />
                     ) : (
                       <ImageIcon size={20} />
                     )}
-                  </div>
-                  <div className="point-info">
-                    <div className="point-title">{point.title}</div>
-                    <div className="point-meta">
-                      {point.address || point.type || 'Sin dirección'}
-                    </div>
-                    <div className="point-footer">
-                      <span className={`badge badge-${status}`}>
-                        {getStatusLabel(status)}
-                      </span>
-                      <span className="days-text">{getDaysRemainingText(point)}</span>
-                    </div>
                   </div>
                 </button>
               );
@@ -628,22 +591,35 @@ export default function App() {
         <div className="sidebar-footer-status">
           {isCloud ? (
             <>
-              <Cloud size={12} style={{ color: '#059669' }} />
-              <span>
-                Nube Supabase · {session ? `Editor (${session.user?.email})` : 'Solo lectura'}
-              </span>
+              <span>Mi Gusto · Marketing OOH</span>
+              <span style={{ opacity: 0.7 }}>v1.0</span>
             </>
           ) : (
             <>
-              <HardDrive size={12} style={{ color: '#d97706' }} />
-              <span>Modo local (demo en este navegador)</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <HardDrive size={12} style={{ color: '#d97706' }} />
+                Modo local (demo)
+              </span>
+              <span style={{ opacity: 0.7 }}>v1.0</span>
             </>
           )}
         </div>
       </aside>
 
-      {/* Main Map */}
+      {/* Main Map (Full-bleed) */}
       <main className="map-wrapper">
+        {sidebarCollapsed && (
+          <button
+            type="button"
+            className="sidebar-expand-btn"
+            title="Mostrar panel lateral"
+            aria-label="Mostrar panel lateral"
+            onClick={() => setSidebarCollapsed(false)}
+          >
+            <PanelLeftOpen size={18} />
+          </button>
+        )}
+
         <button className="mobile-toggle" onClick={() => setSidebarOpen(true)}>
           <Menu size={16} /> Lista ({filteredPoints.length})
         </button>
@@ -675,17 +651,23 @@ export default function App() {
           onMapClick={handleMapClick}
           onSearchMarkerClick={handleSearchMarkerClick}
           onMovePoint={handleMovePoint}
+          onFitAll={() => {
+            setSelectedPoint(null);
+            setFitTrigger((n) => n + 1);
+          }}
         />
 
         <div className="map-ooh-toolbar">
           <button
             type="button"
-            className={`ooh-chip ${baseLayer === 'satellite' ? 'active' : ''}`}
+            className={`gmap-layer-card ${baseLayer === 'satellite' ? 'is-satellite' : 'is-street'}`}
             onClick={() => setBaseLayer((prev) => (prev === 'street' ? 'satellite' : 'street'))}
-            title="Alternar vista Calles / Satélite"
+            title={baseLayer === 'street' ? 'Cambiar a vista Satélite' : 'Cambiar a vista Calles'}
           >
-            <Layers size={13} />
-            {baseLayer === 'satellite' ? 'Satélite' : 'Calles'}
+            <span className="gmap-layer-badge">
+              <Layers size={11} />
+              {baseLayer === 'street' ? 'Satélite' : 'Calles'}
+            </span>
           </button>
 
           <button

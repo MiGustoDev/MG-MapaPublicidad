@@ -176,28 +176,26 @@ export function AddressSearch({ onSelectLocation, onNotify }) {
   return (
     <div className="geocoder-box" ref={containerRef}>
       <form onSubmit={handleSubmit} className="geocoder-form">
-        <Search size={14} className="geocoder-icon" />
+        <Search size={16} className="geocoder-icon" />
         <input
           className="geocoder-input"
-          placeholder="Buscar dirección en el mapa..."
+          placeholder="Buscar dirección en Google Maps..."
           value={query}
           onChange={handleQueryChange}
           onFocus={() => {
             if (results.length > 0) setOpen(true);
           }}
         />
+        {loading && <Loader2 size={15} className="spin" style={{ color: 'var(--text-muted)' }} />}
+        <span className="geocoder-divider" />
         <button
           type="button"
-          className="btn-icon"
+          className="geocoder-locate-btn"
           title="Ir a mi ubicación actual"
           onClick={handleUseCurrentLocation}
           disabled={locating}
-          style={{ padding: 6 }}
         >
-          {locating ? <Loader2 size={14} className="spin" /> : <LocateFixed size={15} />}
-        </button>
-        <button type="submit" className="geocoder-btn" disabled={loading}>
-          {loading ? <Loader2 size={14} className="spin" /> : 'Ir'}
+          {locating ? <Loader2 size={15} className="spin" /> : <LocateFixed size={16} />}
         </button>
       </form>
       {open && (
