@@ -346,6 +346,60 @@ export function exportPointsToPdf(points) {
   return true;
 }
 
+const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_DIMENSION = 1400;
+
+async function compressImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) {
+    throw new Error('Seleccioná un archivo de imagen válido (JPG, PNG o WebP).');
+  }
+  if (file.size > MAX_RAW_IMAGE_BYTES) {
+    throw new Error('La imagen supera el máximo permitido de 15 MB.');
+  }
+
+  // Skip canvas re-encoding for small SVGs or if browser canvas is unavailable
+  if (file.type === 'image/svg+xml' || typeof document === 'undefined') {
+    return file;
+  }
+
+  const bitmap = await new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('No se pudo procesar la imagen seleccionada.'));
+    };
+    img.src = objectUrl;
+  });
+
+  let { width, height } = bitmap;
+  if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+    const ratio = Math.min(MAX_IMAGE_DIMENSION / width, MAX_IMAGE_DIMENSION / height);
+    width = Math.round(width * ratio);
+    height = Math.round(height * ratio);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return file;
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+
+  const blob = await new Promise((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.82)
+  );
+  if (!blob) return file;
+
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagen';
+  return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+}
+
 export const adPointsService = {
   isCloudEnabled() {
     return isSupabaseConfigured;
@@ -459,12 +513,14 @@ export const adPointsService = {
   deleteImageByUrl: deleteStorageImageByUrl,
 
   async uploadImage(file) {
+    const processedFile = await compressImageFile(file);
+
     if (isSupabaseConfigured) {
-      const ext = file.name.split('.').pop() || 'jpg';
+      const ext = processedFile.name.split('.').pop() || 'jpg';
       const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error } = await supabase.storage
         .from(BUCKET_NAME)
-        .upload(fileName, file, { cacheControl: '3600', upsert: false });
+        .upload(fileName, processedFile, { cacheControl: '3600', upsert: false });
       if (error) throw error;
       const { data } = supabase.storage.from(BUCKET_NAME).getPublicUrl(fileName);
       return data.publicUrl;
@@ -473,7 +529,7 @@ export const adPointsService = {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(processedFile);
     });
   },
 };

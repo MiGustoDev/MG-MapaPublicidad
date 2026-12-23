@@ -116,8 +116,6 @@ export function AddressSearch({ onSelectLocation }) {
     }
     const q = query.trim();
     if (q.length < 3) {
-      setResults([]);
-      setOpen(false);
       return;
     }
 
@@ -131,6 +129,15 @@ export function AddressSearch({ onSelectLocation }) {
       controller.abort();
     };
   }, [query]);
+
+  const handleQueryChange = (e) => {
+    const next = e.target.value;
+    setQuery(next);
+    if (next.trim().length < 3) {
+      setResults([]);
+      setOpen(false);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -156,7 +163,7 @@ export function AddressSearch({ onSelectLocation }) {
           className="geocoder-input"
           placeholder="Buscar dirección en el mapa..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={handleQueryChange}
           onFocus={() => {
             if (results.length > 0) setOpen(true);
           }}

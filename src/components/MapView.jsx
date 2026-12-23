@@ -35,9 +35,20 @@ export function MapView({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const clusterLayerRef = useRef(null);
+  const markersMapRef = useRef(new Map());
   const searchMarkerRef = useRef(null);
+  const pointsRef = useRef(points);
+  const onSelectPointRef = useRef(onSelectPoint);
   const onMapClickRef = useRef(onMapClick);
   const onMovePointRef = useRef(onMovePoint);
+
+  useEffect(() => {
+    pointsRef.current = points;
+  }, [points]);
+
+  useEffect(() => {
+    onSelectPointRef.current = onSelectPoint;
+  }, [onSelectPoint]);
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
@@ -75,34 +86,59 @@ export function MapView({
 
     clusterLayerRef.current = clusterGroup;
     mapRef.current = map;
+    const markersMap = markersMapRef.current;
 
     return () => {
+      markersMap.clear();
       map.remove();
       mapRef.current = null;
+      clusterLayerRef.current = null;
     };
   }, []);
 
-  // Sync clustered markers whenever points or selection change
+  // Incrementally sync clustered markers whenever points, selection, or permissions change
   useEffect(() => {
     const clusterGroup = clusterLayerRef.current;
     if (!clusterGroup) return;
 
-    clusterGroup.clearLayers();
+    const markersMap = markersMapRef.current;
+    const nextIds = new Set(points.map((p) => p.id));
+
+    for (const [id, entry] of markersMap.entries()) {
+      if (!nextIds.has(id)) {
+        clusterGroup.removeLayer(entry.marker);
+        markersMap.delete(id);
+      }
+    }
+
     points.forEach((point) => {
       const status = getPointStatus(point);
       const isSelected = selectedPoint?.id === point.id;
       const isDraggable = canEdit && isSelected;
-      const marker = L.marker([point.lat, point.lng], {
-        icon: createPinIcon(status, isSelected),
-        draggable: isDraggable,
-      });
+      const existing = markersMap.get(point.id);
 
-      marker.on('click', (e) => {
-        L.DomEvent.stopPropagation(e);
-        onSelectPoint(point);
-      });
+      if (!existing) {
+        const marker = L.marker([point.lat, point.lng], {
+          icon: createPinIcon(status, isSelected),
+          draggable: isDraggable,
+        });
 
-      if (isDraggable) {
+        const entry = {
+          marker,
+          point,
+          status,
+          isSelected,
+          isDraggable,
+          lat: point.lat,
+          lng: point.lng,
+          title: point.title,
+        };
+
+        marker.on('click', (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectPointRef.current?.(entry.point);
+        });
+
         marker.on('dragend', (e) => {
           const pos = e.target.getLatLng();
           onMovePointRef.current?.(point.id, {
@@ -110,19 +146,49 @@ export function MapView({
             lng: Number(pos.lng.toFixed(6)),
           });
         });
+
+        marker.bindTooltip(
+          isDraggable ? `${point.title} (arrastrá para mover)` : point.title,
+          { direction: 'top', offset: [0, -28] }
+        );
+
+        clusterGroup.addLayer(marker);
+        markersMap.set(point.id, entry);
+        return;
       }
 
-      marker.bindTooltip(
-        isDraggable ? `${point.title} (arrastrá para mover)` : point.title,
-        {
-          direction: 'top',
-          offset: [0, -28],
-        }
-      );
+      existing.point = point;
 
-      clusterGroup.addLayer(marker);
+      if (existing.lat !== point.lat || existing.lng !== point.lng) {
+        existing.marker.setLatLng([point.lat, point.lng]);
+        existing.lat = point.lat;
+        existing.lng = point.lng;
+      }
+
+      if (existing.status !== status || existing.isSelected !== isSelected) {
+        existing.marker.setIcon(createPinIcon(status, isSelected));
+        existing.status = status;
+        existing.isSelected = isSelected;
+      }
+
+      if (existing.isDraggable !== isDraggable) {
+        if (existing.marker.dragging) {
+          if (isDraggable) existing.marker.dragging.enable();
+          else existing.marker.dragging.disable();
+        }
+        existing.isDraggable = isDraggable;
+        existing.marker.setTooltipContent(
+          isDraggable ? `${point.title} (arrastrá para mover)` : point.title
+        );
+        existing.title = point.title;
+      } else if (existing.title !== point.title) {
+        existing.marker.setTooltipContent(
+          isDraggable ? `${point.title} (arrastrá para mover)` : point.title
+        );
+        existing.title = point.title;
+      }
     });
-  }, [points, selectedPoint, canEdit, onSelectPoint]);
+  }, [points, selectedPoint, canEdit]);
 
   // Center map smoothly when selecting a point from the list
   useEffect(() => {
@@ -175,11 +241,12 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !fitTrigger) return;
-    if (points.length === 0) {
+    const currentPoints = pointsRef.current;
+    if (currentPoints.length === 0) {
       map.flyTo([-34.595, -58.415], 12, { duration: 0.6 });
       return;
     }
-    const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lng]));
+    const bounds = L.latLngBounds(currentPoints.map((p) => [p.lat, p.lng]));
     map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15, animate: true });
   }, [fitTrigger]);
 

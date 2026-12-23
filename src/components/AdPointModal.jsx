@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, MapPin, Upload, Trash2, Loader2, Calendar } from 'lucide-react';
 import { AD_TYPES, adPointsService } from '../services/adPointsService';
 
@@ -15,6 +15,20 @@ const EMPTY_FORM = {
   lat: -34.6037,
   lng: -58.3816,
 };
+
+function getInitialForm(initialPoint, initialCoords) {
+  if (initialPoint) {
+    return { ...EMPTY_FORM, ...initialPoint };
+  }
+  if (initialCoords) {
+    return {
+      ...EMPTY_FORM,
+      lat: Number(initialCoords.lat.toFixed(6)),
+      lng: Number(initialCoords.lng.toFixed(6)),
+    };
+  }
+  return EMPTY_FORM;
+}
 
 function isoToDmy(iso) {
   if (!iso) return '';
@@ -80,36 +94,19 @@ function DateInputDMY({ value, onChange }) {
   );
 }
 
-export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoords }) {
-  const [form, setForm] = useState(EMPTY_FORM);
+function AdPointModalForm({ onClose, onSave, initialPoint, initialCoords }) {
+  const [form, setForm] = useState(() => getInitialForm(initialPoint, initialCoords));
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setErrorMsg('');
-    if (initialPoint) {
-      setForm({ ...EMPTY_FORM, ...initialPoint });
-    } else if (initialCoords) {
-      setForm({
-        ...EMPTY_FORM,
-        lat: Number(initialCoords.lat.toFixed(6)),
-        lng: Number(initialCoords.lng.toFixed(6)),
-      });
-    } else {
-      setForm(EMPTY_FORM);
-    }
-  }, [isOpen, initialPoint, initialCoords]);
-
-  if (!isOpen) return null;
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setErrorMsg('');
     setUploading(true);
@@ -120,6 +117,7 @@ export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoo
       setErrorMsg(`Error subiendo imagen: ${err.message || err}`);
     } finally {
       setUploading(false);
+      input.value = '';
     }
   };
 
@@ -127,6 +125,10 @@ export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoo
     e.preventDefault();
     if (!form.title.trim()) {
       setErrorMsg('Por favor ingresá un título.');
+      return;
+    }
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
+      setErrorMsg('La fecha de vencimiento no puede ser anterior a la fecha de inicio.');
       return;
     }
     setErrorMsg('');
@@ -309,5 +311,19 @@ export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoo
         </form>
       </div>
     </div>
+  );
+}
+
+export function AdPointModal({ isOpen, onClose, onSave, initialPoint, initialCoords }) {
+  if (!isOpen) return null;
+  const modalKey = initialPoint?.id || `${initialCoords?.lat ?? 'default'}-${initialCoords?.lng ?? 'default'}`;
+  return (
+    <AdPointModalForm
+      key={modalKey}
+      onClose={onClose}
+      onSave={onSave}
+      initialPoint={initialPoint}
+      initialCoords={initialCoords}
+    />
   );
 }

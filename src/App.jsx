@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -12,6 +12,8 @@ import {
   Maximize2,
   Lock,
   LogOut,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import {
   AD_TYPES,
@@ -46,9 +48,25 @@ export default function App() {
   const [fitTrigger, setFitTrigger] = useState(0);
   const [session, setSession] = useState(null);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loadingPoints, setLoadingPoints] = useState(true);
+  const [errorBanner, setErrorBanner] = useState('');
 
   const isCloud = adPointsService.isCloudEnabled();
   const canEdit = !isCloud || Boolean(session);
+
+  const loadPoints = useCallback(async () => {
+    setLoadingPoints(true);
+    setErrorBanner('');
+    try {
+      const data = await adPointsService.getAll();
+      setPoints(data);
+    } catch (err) {
+      console.error('Error cargando puntos:', err);
+      setErrorBanner('No se pudieron cargar los puntos. Revisá tu conexión o Supabase.');
+    } finally {
+      setLoadingPoints(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isCloud) return undefined;
@@ -66,9 +84,27 @@ export default function App() {
   }, [isCloud]);
 
   useEffect(() => {
-    adPointsService.getAll().then(setPoints).catch((err) => {
-      console.error('Error cargando puntos:', err);
-    });
+    let active = true;
+    adPointsService
+      .getAll()
+      .then((data) => {
+        if (active) {
+          setPoints(data);
+          setErrorBanner('');
+        }
+      })
+      .catch((err) => {
+        console.error('Error cargando puntos:', err);
+        if (active) {
+          setErrorBanner('No se pudieron cargar los puntos. Revisá tu conexión o Supabase.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingPoints(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const providers = useMemo(() => {
@@ -130,16 +166,38 @@ export default function App() {
 
   const handleMovePoint = async (id, coords) => {
     if (!canEdit) return;
-    const updated = await adPointsService.update(id, coords);
-    setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    setSelectedPoint(updated);
+    const previousPoints = points;
+    const previousSelected = selectedPoint;
+    setErrorBanner('');
+
+    setPoints((prev) => prev.map((p) => (p.id === id ? { ...p, ...coords } : p)));
+    if (selectedPoint?.id === id) {
+      setSelectedPoint((prev) => (prev ? { ...prev, ...coords } : prev));
+    }
+
+    try {
+      const updated = await adPointsService.update(id, coords);
+      setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setSelectedPoint(updated);
+    } catch (err) {
+      console.error('Error moviendo punto:', err);
+      setPoints(previousPoints);
+      setSelectedPoint(previousSelected);
+      setErrorBanner('No se pudo actualizar la ubicación del punto.');
+    }
   };
 
   const handleDeletePoint = async (id) => {
     if (!canEdit) return;
-    await adPointsService.remove(id);
-    setPoints((prev) => prev.filter((p) => p.id !== id));
-    if (selectedPoint?.id === id) setSelectedPoint(null);
+    setErrorBanner('');
+    try {
+      await adPointsService.remove(id);
+      setPoints((prev) => prev.filter((p) => p.id !== id));
+      if (selectedPoint?.id === id) setSelectedPoint(null);
+    } catch (err) {
+      console.error('Error eliminando punto:', err);
+      setErrorBanner('No se pudo eliminar el punto. Verificá tu sesión o conexión.');
+    }
   };
 
   const handleEditPoint = (point) => {
@@ -320,7 +378,42 @@ export default function App() {
         </div>
 
         <div className="point-list">
-          {filteredPoints.length === 0 ? (
+          {errorBanner && (
+            <div
+              style={{
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                padding: '10px 12px',
+                borderRadius: 10,
+                fontSize: 12,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                {errorBanner}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '4px 8px', fontSize: 11 }}
+                onClick={loadPoints}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {loadingPoints ? (
+            <div className="empty-state">
+              <Loader2 size={24} className="spin" style={{ color: 'var(--brand)' }} />
+              <div className="empty-text">Cargando puntos de publicidad...</div>
+            </div>
+          ) : filteredPoints.length === 0 ? (
             <div className="empty-state">
               <div className="empty-icon">
                 <MapPin size={24} />
