@@ -27,6 +27,7 @@ export function MapView({
   flyTarget,
   fitTrigger,
   isAddingMode,
+  canEdit = true,
   onSelectPoint,
   onMapClick,
   onMovePoint,
@@ -90,9 +91,10 @@ export function MapView({
     points.forEach((point) => {
       const status = getPointStatus(point);
       const isSelected = selectedPoint?.id === point.id;
+      const isDraggable = canEdit && isSelected;
       const marker = L.marker([point.lat, point.lng], {
         icon: createPinIcon(status, isSelected),
-        draggable: isSelected,
+        draggable: isDraggable,
       });
 
       marker.on('click', (e) => {
@@ -100,7 +102,7 @@ export function MapView({
         onSelectPoint(point);
       });
 
-      if (isSelected) {
+      if (isDraggable) {
         marker.on('dragend', (e) => {
           const pos = e.target.getLatLng();
           onMovePointRef.current?.(point.id, {
@@ -111,7 +113,7 @@ export function MapView({
       }
 
       marker.bindTooltip(
-        isSelected ? `${point.title} (arrastrá para mover)` : point.title,
+        isDraggable ? `${point.title} (arrastrá para mover)` : point.title,
         {
           direction: 'top',
           offset: [0, -28],
@@ -120,7 +122,7 @@ export function MapView({
 
       clusterGroup.addLayer(marker);
     });
-  }, [points, selectedPoint, onSelectPoint]);
+  }, [points, selectedPoint, canEdit, onSelectPoint]);
 
   // Center map smoothly when selecting a point from the list
   useEffect(() => {

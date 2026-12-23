@@ -15,7 +15,7 @@ import {
   getStatusLabel,
 } from '../services/adPointsService';
 
-export function AdDetailDrawer({ point, onClose, onEdit, onDelete }) {
+export function AdDetailDrawer({ point, canEdit = true, onClose, onEdit, onDelete }) {
   if (!point) return null;
 
   const status = getPointStatus(point);
@@ -55,9 +55,11 @@ export function AdDetailDrawer({ point, onClose, onEdit, onDelete }) {
           </div>
         )}
 
-        <div className="drag-hint-pill">
-          <Move size={12} /> Podés arrastrar el pin en el mapa para reubicarlo
-        </div>
+        {canEdit && (
+          <div className="drag-hint-pill">
+            <Move size={12} /> Podés arrastrar el pin en el mapa para reubicarlo
+          </div>
+        )}
 
         {point.description && <p className="detail-description">{point.description}</p>}
 
@@ -119,21 +121,23 @@ export function AdDetailDrawer({ point, onClose, onEdit, onDelete }) {
         )}
       </div>
 
-      <div className="detail-actions">
-        <button className="btn btn-secondary" style={{ flex: 1 }} onClick={() => onEdit(point)}>
-          <Pencil size={14} /> Editar
-        </button>
-        <button
-          className="btn btn-danger"
-          onClick={() => {
-            if (window.confirm(`¿Eliminar "${point.title}"?`)) {
-              onDelete(point.id);
-            }
-          }}
-        >
-          <Trash2 size={14} /> Eliminar
-        </button>
-      </div>
+      {canEdit && (
+        <div className="detail-actions">
+          <button className="btn btn-secondary" style={{ flex: 1 }} onClick={() => onEdit(point)}>
+            <Pencil size={14} /> Editar
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={() => {
+              if (window.confirm(`¿Eliminar "${point.title}"?`)) {
+                onDelete(point.id);
+              }
+            }}
+          >
+            <Trash2 size={14} /> Eliminar
+          </button>
+        </div>
+      )}
     </div>
   );
 }

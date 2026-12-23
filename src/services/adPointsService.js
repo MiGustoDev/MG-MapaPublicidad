@@ -242,6 +242,35 @@ export function exportPointsToCsv(points) {
   URL.revokeObjectURL(url);
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function extractStoragePath(imageUrl) {
+  if (!imageUrl || typeof imageUrl !== 'string') return null;
+  const marker = `/storage/v1/object/public/${BUCKET_NAME}/`;
+  const idx = imageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  const pathWithQuery = imageUrl.slice(idx + marker.length);
+  return decodeURIComponent(pathWithQuery.split('?')[0]);
+}
+
+async function deleteStorageImageByUrl(imageUrl) {
+  if (!isSupabaseConfigured || !supabase) return;
+  const path = extractStoragePath(imageUrl);
+  if (!path) return;
+  try {
+    await supabase.storage.from(BUCKET_NAME).remove([path]);
+  } catch (err) {
+    console.warn('No se pudo eliminar la imagen anterior del storage:', err);
+  }
+}
+
 export function exportPointsToPdf(points) {
   const today = new Date().toLocaleDateString('es-AR');
   const rowsHtml = points
@@ -249,13 +278,13 @@ export function exportPointsToPdf(points) {
       const status = getStatusLabel(getPointStatus(p));
       return `
         <tr>
-          <td><strong>${p.title}</strong></td>
-          <td>${status}</td>
-          <td>${p.type || '—'}</td>
-          <td>${p.provider || '—'}</td>
-          <td>${p.address || '—'}</td>
-          <td>${formatDate(p.startDate)}</td>
-          <td>${formatDate(p.endDate)}</td>
+          <td><strong>${escapeHtml(p.title)}</strong></td>
+          <td>${escapeHtml(status)}</td>
+          <td>${escapeHtml(p.type || '—')}</td>
+          <td>${escapeHtml(p.provider || '—')}</td>
+          <td>${escapeHtml(p.address || '—')}</td>
+          <td>${escapeHtml(formatDate(p.startDate))}</td>
+          <td>${escapeHtml(formatDate(p.endDate))}</td>
         </tr>`;
     })
     .join('');
@@ -283,7 +312,7 @@ export function exportPointsToPdf(points) {
       <h1>Mi Gusto — Reporte de Publicidades</h1>
       <div class="meta">Total de puntos: ${points.length}</div>
     </div>
-    <div class="meta">Generado el ${today}</div>
+    <div class="meta">Generado el ${escapeHtml(today)}</div>
   </div>
   <table>
     <thead>
@@ -308,10 +337,13 @@ export function exportPointsToPdf(points) {
 </html>`;
 
   const win = window.open('', '_blank', 'width=1000,height=700');
-  if (!win) return;
+  if (!win) {
+    return false;
+  }
   win.document.open();
   win.document.write(html);
   win.document.close();
+  return true;
 }
 
 export const adPointsService = {
@@ -353,6 +385,16 @@ export const adPointsService = {
 
   async update(id, updates) {
     if (isSupabaseConfigured) {
+      let previousImageUrl = '';
+      if (updates.imageUrl !== undefined) {
+        const { data: existing } = await supabase
+          .from('ad_points')
+          .select('image_url')
+          .eq('id', id)
+          .single();
+        previousImageUrl = existing?.image_url || '';
+      }
+
       const payload = {};
       if (updates.title !== undefined) payload.title = updates.title;
       if (updates.description !== undefined) payload.description = updates.description;
@@ -374,6 +416,15 @@ export const adPointsService = {
         .select()
         .single();
       if (error) throw error;
+
+      if (
+        updates.imageUrl !== undefined &&
+        previousImageUrl &&
+        previousImageUrl !== updates.imageUrl
+      ) {
+        await deleteStorageImageByUrl(previousImageUrl);
+      }
+
       return fromDbRow(data);
     }
     const points = readStorage();
@@ -386,14 +437,26 @@ export const adPointsService = {
 
   async remove(id) {
     if (isSupabaseConfigured) {
+      const { data: existing } = await supabase
+        .from('ad_points')
+        .select('image_url')
+        .eq('id', id)
+        .single();
+
       const { error } = await supabase.from('ad_points').delete().eq('id', id);
       if (error) throw error;
+
+      if (existing?.image_url) {
+        await deleteStorageImageByUrl(existing.image_url);
+      }
       return true;
     }
     const points = readStorage();
     writeStorage(points.filter((p) => p.id !== id));
     return true;
   },
+
+  deleteImageByUrl: deleteStorageImageByUrl,
 
   async uploadImage(file) {
     if (isSupabaseConfigured) {

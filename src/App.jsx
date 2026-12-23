@@ -10,6 +10,8 @@ import {
   FileText,
   MapPin,
   Maximize2,
+  Lock,
+  LogOut,
 } from 'lucide-react';
 import {
   AD_TYPES,
@@ -20,10 +22,12 @@ import {
   getPointStatus,
   getStatusLabel,
 } from './services/adPointsService';
+import { authService } from './services/authService';
 import { MapView } from './components/MapView';
 import { AdPointModal } from './components/AdPointModal';
 import { AdDetailDrawer } from './components/AdDetailDrawer';
 import { AddressSearch } from './components/AddressSearch';
+import { LoginModal } from './components/LoginModal';
 
 export default function App() {
   const [points, setPoints] = useState([]);
@@ -40,6 +44,26 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [session, setSession] = useState(null);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+
+  const isCloud = adPointsService.isCloudEnabled();
+  const canEdit = !isCloud || Boolean(session);
+
+  useEffect(() => {
+    if (!isCloud) return undefined;
+    authService.getSession().then(setSession).catch((err) => {
+      console.error('Error verificando sesión:', err);
+    });
+    return authService.onAuthStateChange((nextSession) => {
+      setSession(nextSession);
+      if (!nextSession) {
+        setIsAddingMode(false);
+        setModalOpen(false);
+        setEditingPoint(null);
+      }
+    });
+  }, [isCloud]);
 
   useEffect(() => {
     adPointsService.getAll().then(setPoints).catch((err) => {
@@ -81,7 +105,7 @@ export default function App() {
   }, [points, search, statusFilter, typeFilter, providerFilter]);
 
   const handleMapClick = (latlng) => {
-    if (!isAddingMode) return;
+    if (!canEdit || !isAddingMode) return;
     setPendingCoords(latlng);
     setEditingPoint(null);
     setIsAddingMode(false);
@@ -89,6 +113,7 @@ export default function App() {
   };
 
   const handleSavePoint = async (formData) => {
+    if (!canEdit) return;
     if (editingPoint) {
       const updated = await adPointsService.update(editingPoint.id, formData);
       setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
@@ -104,18 +129,21 @@ export default function App() {
   };
 
   const handleMovePoint = async (id, coords) => {
+    if (!canEdit) return;
     const updated = await adPointsService.update(id, coords);
     setPoints((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     setSelectedPoint(updated);
   };
 
   const handleDeletePoint = async (id) => {
+    if (!canEdit) return;
     await adPointsService.remove(id);
     setPoints((prev) => prev.filter((p) => p.id !== id));
     if (selectedPoint?.id === id) setSelectedPoint(null);
   };
 
   const handleEditPoint = (point) => {
+    if (!canEdit) return;
     setEditingPoint(point);
     setPendingCoords({ lat: point.lat, lng: point.lng });
     setModalOpen(true);
@@ -174,7 +202,10 @@ export default function App() {
                   type="button"
                   className="export-menu-item"
                   onClick={() => {
-                    exportPointsToPdf(filteredPoints);
+                    const opened = exportPointsToPdf(filteredPoints);
+                    if (!opened) {
+                      alert('El navegador bloqueó la ventana de impresión. Permití los popups para descargar el PDF.');
+                    }
                     setExportMenuOpen(false);
                   }}
                 >
@@ -183,6 +214,24 @@ export default function App() {
                 </button>
               </div>
             )}
+            {isCloud &&
+              (session ? (
+                <button
+                  className="btn-icon"
+                  title={`Cerrar sesión (${session.user?.email || 'Equipo'})`}
+                  onClick={() => authService.signOut()}
+                >
+                  <LogOut size={16} />
+                </button>
+              ) : (
+                <button
+                  className="btn-auth-pill"
+                  title="Iniciar sesión para editar"
+                  onClick={() => setLoginModalOpen(true)}
+                >
+                  <Lock size={12} /> Ingresar
+                </button>
+              ))}
             <button
               className="btn-icon"
               style={{ display: sidebarOpen ? 'inline-flex' : 'none' }}
@@ -333,6 +382,7 @@ export default function App() {
           flyTarget={flyTarget}
           fitTrigger={fitTrigger}
           isAddingMode={isAddingMode}
+          canEdit={canEdit}
           onSelectPoint={setSelectedPoint}
           onMapClick={handleMapClick}
           onMovePoint={handleMovePoint}
@@ -340,25 +390,28 @@ export default function App() {
 
         <AdDetailDrawer
           point={selectedPoint}
+          canEdit={canEdit}
           onClose={() => setSelectedPoint(null)}
           onEdit={handleEditPoint}
           onDelete={handleDeletePoint}
         />
 
-        <button
-          className={`map-fab ${isAddingMode ? 'cancel' : ''}`}
-          onClick={() => setIsAddingMode((prev) => !prev)}
-        >
-          {isAddingMode ? (
-            <>
-              <X size={17} /> Cancelar
-            </>
-          ) : (
-            <>
-              <Plus size={18} /> Nuevo punto
-            </>
-          )}
-        </button>
+        {canEdit && (
+          <button
+            className={`map-fab ${isAddingMode ? 'cancel' : ''}`}
+            onClick={() => setIsAddingMode((prev) => !prev)}
+          >
+            {isAddingMode ? (
+              <>
+                <X size={17} /> Cancelar
+              </>
+            ) : (
+              <>
+                <Plus size={18} /> Nuevo punto
+              </>
+            )}
+          </button>
+        )}
       </main>
 
       <AdPointModal
@@ -370,6 +423,12 @@ export default function App() {
         onSave={handleSavePoint}
         initialPoint={editingPoint}
         initialCoords={pendingCoords}
+      />
+
+      <LoginModal
+        isOpen={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
+        onLogin={authService.signIn}
       />
     </div>
   );
