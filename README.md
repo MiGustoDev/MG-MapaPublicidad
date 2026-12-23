@@ -1,16 +1,34 @@
-# React + Vite
+# Mi Gusto — Mapa de Publicidad
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Aplicación web interactiva para visualizar, georreferenciar y hacer seguimiento de los puntos de publicidad en vía pública de **Mi Gusto**.
 
-Currently, two official plugins are available:
+## Stack tecnológico
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Frontend:** React 19 + Vite 8
+- **Mapa:** Leaflet + `leaflet.markercluster` (geocodificación con Photon / Nominatim)
+- **Iconos:** `lucide-react`
+- **Backend / Storage:** Supabase (con fallback automático a `localStorage` en modo demo)
+- **Gestor de paquetes:** `pnpm`
 
-## React Compiler
+## Requisitos y configuración
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Instalar dependencias:
+   ```bash
+   pnpm install
+   ```
 
-## Expanding the Oxlint configuration
+2. Configurar variables de entorno copiando `.env.example` a `.env`:
+   ```env
+   VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_tu-key-aqui
+   ```
+   > Si no se configuran las variables de Supabase, la aplicación funciona en modo local usando `localStorage` con puntos de demostración.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+3. Ejecutar el script SQL de [supabase_schema.sql](./supabase_schema.sql) en el SQL Editor de Supabase para crear la tabla `ad_points` y el bucket `ad-images`.
+
+## Scripts disponibles
+
+- `pnpm dev`: inicia el servidor de desarrollo de Vite.
+- `pnpm build`: genera el build de producción en `dist/` (con `base: '/marketing/mapa/'`).
+- `pnpm preview`: previsualiza el build de producción.
+- `pnpm lint`: ejecuta `oxlint` sobre el código fuente.
