@@ -156,13 +156,14 @@ export function DatePickerField({ value, onChange, hasError = false, alignRight 
         createPortal(
           <div
             ref={popoverRef}
-            className={`date-picker-popover portal-popover ${
-              coords.openUpward ? 'open-upward' : ''
-            }`}
+            className="date-picker-popover portal-popover"
             style={{
               position: 'fixed',
               left: coords.left,
               top: coords.top,
+              bottom: 'auto',
+              zIndex: 1300,
+              backgroundColor: '#ffffff',
               transform: coords.openUpward ? 'translateY(-100%)' : 'none',
             }}
             onClick={(e) => e.stopPropagation()}

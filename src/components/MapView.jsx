@@ -84,11 +84,8 @@ export function MapView({
       center: [-34.595, -58.415],
       zoom: 12,
       zoomControl: false,
+      attributionControl: false,
     });
-
-    if (map.attributionControl) {
-      map.attributionControl.setPrefix(false);
-    }
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
