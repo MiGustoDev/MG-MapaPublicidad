@@ -16,6 +16,8 @@ import {
   HardDrive,
   Layers,
   Store,
+  Swords,
+  ChevronUp,
   Share2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -32,12 +34,14 @@ import {
 } from './services/adPointsService';
 import { authService } from './services/authService';
 import { branchesService } from './services/branchesService';
+import { competitorsService } from './services/competitorsService';
 import { MapView } from './components/MapView';
 import { AdPointModal } from './components/AdPointModal';
 import { AdDetailDrawer } from './components/AdDetailDrawer';
 import { AddressSearch } from './components/AddressSearch';
 import { LoginModal } from './components/LoginModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { CompetitorsModal } from './components/CompetitorsModal';
 import { BranchesModal } from './components/BranchesModal';
 import { FilterDropdown } from './components/FilterDropdown';
 
@@ -66,6 +70,11 @@ export default function App() {
   const [baseLayer, setBaseLayer] = useState('street');
   const [branches, setBranches] = useState([]);
   const [showBranches, setShowBranches] = useState(true);
+  const [radiusMenuOpen, setRadiusMenuOpen] = useState(false);
+  const [competitors, setCompetitors] = useState([]);
+  const [showCompetitors, setShowCompetitors] = useState(true);
+  const [competitorsModalOpen, setCompetitorsModalOpen] = useState(false);
+  const [showAds, setShowAds] = useState(true);
   const [branchRadius, setBranchRadius] = useState(0);
   const [branchesModalOpen, setBranchesModalOpen] = useState(false);
 
@@ -124,6 +133,11 @@ export default function App() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [exportMenuOpen, deleteTarget, branchesModalOpen, loginModalOpen, modalOpen, isAddingMode, selectedPoint]);
+
+  useEffect(() => {
+    branchesService.getAll().then(setBranches).catch(() => {});
+    competitorsService.getAll().then(setCompetitors).catch(() => {});
+  }, []);
 
   const loadPoints = useCallback(async () => {
     setLoadingPoints(true);
@@ -646,11 +660,40 @@ export default function App() {
           baseLayer={baseLayer}
           branches={branches}
           showBranches={showBranches}
+          competitors={competitors}
+          showCompetitors={showCompetitors}
+          showAds={showAds}
           branchRadius={branchRadius}
           onSelectPoint={setSelectedPoint}
           onMapClick={handleMapClick}
           onSearchMarkerClick={handleSearchMarkerClick}
           onMovePoint={handleMovePoint}
+          onCompetitorClick={(comp) => {
+            const label = comp.address
+              ? `${comp.brand} - ${comp.address}`
+              : `${comp.brand}${comp.name ? ` - ${comp.name}` : ''}`;
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(comp.address || comp.brand).then(
+                () => showToast(`Dirección copiada: ${label}`, 'success'),
+                () => showToast(`Competencia: ${label}`, 'info')
+              );
+            } else {
+              showToast(`Competencia: ${label}`, 'info');
+            }
+          }}
+          onBranchClick={(branch) => {
+            const textToCopy = branch.address
+              ? `${branch.name} - ${branch.address}`
+              : branch.name;
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(branch.address || branch.name).then(
+                () => showToast(`Dirección copiada: ${textToCopy}`, 'success'),
+                () => showToast(`Local: ${textToCopy}`, 'info')
+              );
+            } else {
+              showToast(`Local: ${textToCopy}`, 'info');
+            }
+          }}
           onFitAll={() => {
             setSelectedPoint(null);
             setFitTrigger((n) => n + 1);
@@ -673,39 +716,107 @@ export default function App() {
           <div className="ooh-branches-group">
             <button
               type="button"
-              className={`ooh-chip ${showBranches ? 'active' : ''}`}
-              onClick={() => setShowBranches((prev) => !prev)}
-              title="Mostrar u ocultar locales Mi Gusto"
+              className={`ooh-chip ${showAds ? 'active' : ''}`}
+              onClick={() => setShowAds((prev) => !prev)}
+              title="Mostrar u ocultar puntos de publicidad"
             >
-              <Store size={13} />
-              Locales
+              <MapPin size={13} />
+              Publicidades
             </button>
-            {canEdit && (
-              <button
-                type="button"
-                className="ooh-chip-add"
-                onClick={() => setBranchesModalOpen(true)}
-                title="Gestionar sucursales de Mi Gusto"
-                aria-label="Gestionar sucursales de Mi Gusto"
-              >
-                <Plus size={13} />
-              </button>
-            )}
           </div>
 
-          {showBranches && branches.length > 0 && (
-            <select
-              className="ooh-radius-select"
-              value={branchRadius}
-              onChange={(e) => setBranchRadius(Number(e.target.value))}
-              title="Radio de cobertura alrededor de cada local"
+          <div
+            style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
+            onMouseEnter={() => setRadiusMenuOpen(true)}
+            onMouseLeave={() => setRadiusMenuOpen(false)}
+          >
+            {showBranches && branches.length > 0 && radiusMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: '100%',
+                  left: 0,
+                  paddingBottom: 6,
+                  zIndex: 10,
+                }}
+              >
+                <select
+                  className="ooh-radius-select"
+                  value={branchRadius}
+                  onChange={(e) => setBranchRadius(Number(e.target.value))}
+                  title="Radio de cobertura alrededor de cada local"
+                  style={{
+                    fontSize: 11,
+                    padding: '3px 8px',
+                    height: 26,
+                    minHeight: 26,
+                    background: 'rgba(255, 255, 255, 0.96)',
+                    backdropFilter: 'blur(6px)',
+                    border: '1px solid rgba(203, 213, 225, 0.9)',
+                    color: '#334155',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)',
+                    borderRadius: 999,
+                  }}
+                >
+                  <option value={0}>Sin radio</option>
+                  <option value={500}>Radio 500m</option>
+                  <option value={1000}>Radio 1 km</option>
+                  <option value={2000}>Radio 2 km</option>
+                </select>
+              </div>
+            )}
+            <div className="ooh-branches-group">
+              <button
+                type="button"
+                className={`ooh-chip ${showBranches ? 'active' : ''}`}
+                onClick={() => setShowBranches((prev) => !prev)}
+                title="Mostrar u ocultar locales Mi Gusto"
+              >
+                <Store size={13} />
+                Locales
+                <ChevronUp size={12} style={{ opacity: 0.65, marginLeft: -1 }} />
+              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="ooh-chip-add"
+                  onClick={() => setBranchesModalOpen(true)}
+                  title="Gestionar sucursales de Mi Gusto"
+                  aria-label="Gestionar sucursales de Mi Gusto"
+                >
+                  <Plus size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="ooh-branches-group" style={{ opacity: 0.72 }}>
+            <button
+              type="button"
+              className="ooh-chip"
+              disabled
+              title="Capa de competencia próximamente disponible"
+              style={{ gap: 6, cursor: 'not-allowed' }}
             >
-              <option value={0}>Sin radio</option>
-              <option value={500}>Radio 500m</option>
-              <option value={1000}>Radio 1 km</option>
-              <option value={2000}>Radio 2 km</option>
-            </select>
-          )}
+              <Swords size={13} />
+              Competencia
+              <span
+                style={{
+                  fontSize: 9,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                  background: '#ede9fe',
+                  color: '#6d28d9',
+                  padding: '1px 5px',
+                  borderRadius: 999,
+                  lineHeight: 1.4,
+                }}
+              >
+                Próximamente
+              </span>
+            </button>
+          </div>
         </div>
 
         <AdDetailDrawer
@@ -777,6 +888,23 @@ export default function App() {
         canEdit={canEdit}
         onAddBranch={handleAddBranch}
         onDeleteBranch={handleDeleteBranch}
+      />
+
+      <CompetitorsModal
+        isOpen={competitorsModalOpen}
+        onClose={() => setCompetitorsModalOpen(false)}
+        competitors={competitors}
+        canEdit={canEdit}
+        onAddCompetitor={async (data) => {
+          const created = await competitorsService.create(data);
+          setCompetitors((prev) => [...prev, created]);
+          showToast(`Competencia agregada: ${created.brand}`, 'success');
+        }}
+        onDeleteCompetitor={async (id) => {
+          await competitorsService.remove(id);
+          setCompetitors((prev) => prev.filter((c) => c.id !== id));
+          showToast('Local de competencia eliminado.', 'info');
+        }}
       />
     </div>
   );

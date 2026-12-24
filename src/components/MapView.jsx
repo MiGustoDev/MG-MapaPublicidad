@@ -31,11 +31,16 @@ export function MapView({
   baseLayer = 'street',
   branches = [],
   showBranches = true,
+  competitors = [],
+  showCompetitors = true,
+  showAds = true,
   branchRadius = 0,
   onSelectPoint,
   onMapClick,
   onSearchMarkerClick,
   onMovePoint,
+  onBranchClick,
+  onCompetitorClick,
   onFitAll,
 }) {
   const containerRef = useRef(null);
@@ -43,6 +48,7 @@ export function MapView({
   const tileLayerRef = useRef(null);
   const clusterLayerRef = useRef(null);
   const branchLayerRef = useRef(null);
+  const competitorLayerRef = useRef(null);
   const markersMapRef = useRef(new Map());
   const searchMarkerRef = useRef(null);
   const pointsRef = useRef(points);
@@ -50,7 +56,17 @@ export function MapView({
   const onMapClickRef = useRef(onMapClick);
   const onSearchMarkerClickRef = useRef(onSearchMarkerClick);
   const onMovePointRef = useRef(onMovePoint);
+  const onBranchClickRef = useRef(onBranchClick);
+  const onCompetitorClickRef = useRef(onCompetitorClick);
   const onFitAllRef = useRef(onFitAll);
+
+  useEffect(() => {
+    onCompetitorClickRef.current = onCompetitorClick;
+  }, [onCompetitorClick]);
+
+  useEffect(() => {
+    onBranchClickRef.current = onBranchClick;
+  }, [onBranchClick]);
 
   useEffect(() => {
     onFitAllRef.current = onFitAll;
@@ -122,6 +138,9 @@ export function MapView({
     const branchLayer = L.layerGroup().addTo(map);
     branchLayerRef.current = branchLayer;
 
+    const competitorLayer = L.layerGroup().addTo(map);
+    competitorLayerRef.current = competitorLayer;
+
     const clusterGroup = new MarkerClusterGroup({
       showCoverageOnHover: false,
       maxClusterRadius: 45,
@@ -173,11 +192,12 @@ export function MapView({
     layer.clearLayers();
     if (!showBranches || !branches.length) return;
 
+    const logoUrl = `${import.meta.env.BASE_URL}logo-mi-gusto-circular.png`;
     const branchIcon = L.divIcon({
       className: 'custom-branch-pin',
-      html: '<div class="branch-dot">MG</div>',
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
+      html: `<div class="branch-dot" style="border-radius:50%;overflow:hidden;background:#000;border:none;box-shadow:0 2px 8px rgba(0,0,0,0.35);width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;"><img src="${logoUrl}" alt="Mi Gusto" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
     });
 
     branches.forEach((b) => {
@@ -193,14 +213,49 @@ export function MapView({
         }).addTo(layer);
       }
 
-      L.marker([b.lat, b.lng], { icon: branchIcon })
+      const branchMarker = L.marker([b.lat, b.lng], { icon: branchIcon })
         .bindTooltip(`Local: ${b.name}${b.address ? ` · ${b.address}` : ''}`, {
           direction: 'top',
-          offset: [0, -14],
+          offset: [0, -16],
         })
         .addTo(layer);
+
+      branchMarker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        onBranchClickRef.current?.(b);
+      });
     });
   }, [branches, showBranches, branchRadius]);
+
+  // Render competitor locations layer
+  useEffect(() => {
+    const layer = competitorLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!showCompetitors || !competitors.length) return;
+
+    competitors.forEach((c) => {
+      const initials = (c.brand || 'C').trim().slice(0, 2).toUpperCase();
+      const icon = L.divIcon({
+        className: 'custom-competitor-pin',
+        html: `<div style="border-radius:50%;background:#7c3aed;color:#fff;font-size:10px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 8px rgba(124,58,237,0.4);width:28px;height:28px;display:flex;align-items:center;justify-content:center;letter-spacing:-0.02em;">${initials}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      });
+
+      const marker = L.marker([c.lat, c.lng], { icon })
+        .bindTooltip(
+          `Competencia: ${c.brand}${c.name ? ` · ${c.name}` : ''}${c.address ? ` · ${c.address}` : ''}`,
+          { direction: 'top', offset: [0, -14] }
+        )
+        .addTo(layer);
+
+      marker.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        onCompetitorClickRef.current?.(c);
+      });
+    });
+  }, [competitors, showCompetitors]);
 
   // Incrementally sync clustered markers whenever points, selection, or permissions change
   useEffect(() => {
@@ -208,7 +263,15 @@ export function MapView({
     if (!clusterGroup) return;
 
     const markersMap = markersMapRef.current;
-    const nextIds = new Set(points.map((p) => p.id));
+
+    if (!showAds) {
+      clusterGroup.clearLayers();
+      markersMap.clear();
+      return;
+    }
+
+    const visiblePoints = points;
+    const nextIds = new Set(visiblePoints.map((p) => p.id));
 
     for (const [id, entry] of markersMap.entries()) {
       if (!nextIds.has(id)) {
@@ -217,7 +280,7 @@ export function MapView({
       }
     }
 
-    points.forEach((point) => {
+    visiblePoints.forEach((point) => {
       const status = getPointStatus(point);
       const isSelected = selectedPoint?.id === point.id;
       const isDraggable = canEdit && isSelected;
@@ -294,7 +357,7 @@ export function MapView({
         existing.title = point.title;
       }
     });
-  }, [points, selectedPoint, canEdit]);
+  }, [points, selectedPoint, canEdit, showAds]);
 
   // Center map smoothly when selecting a point from the list
   useEffect(() => {

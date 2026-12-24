@@ -118,3 +118,30 @@ create policy "Borrado autenticado de imagenes"
   on storage.objects for delete
   to authenticated
   using (bucket_id = 'ad-images');
+
+-- Tabla de locales de competencia
+create table if not exists public.competitors (
+  id uuid default gen_random_uuid() primary key,
+  brand text not null,
+  name text default '',
+  address text default '',
+  lat double precision not null,
+  lng double precision not null,
+  created_at timestamptz default now()
+);
+
+alter table public.competitors enable row level security;
+
+create policy "Permitir lectura publica competitors"
+  on public.competitors for select using (true);
+
+create policy "Permitir insercion autenticada competitors"
+  on public.competitors for insert with check (auth.role() = 'authenticated');
+
+create policy "Permitir actualizacion autenticada competitors"
+  on public.competitors for update using (auth.role() = 'authenticated');
+
+create policy "Permitir eliminacion autenticada competitors"
+  on public.competitors for delete using (auth.role() = 'authenticated');
+
+grant select, insert, update, delete on table public.competitors to anon, authenticated;
